@@ -4,7 +4,7 @@ import {
   norm, uid, kwRe, todayStr, addDays, daysBetween, shiftMonth, dayInMonth, monthLabel, longDate,
   median, merchantKey, suggestKeyword, MONTHS_S,
 } from "./util.js";
-import { SAVE_REAL, NEUTRAL } from "./defaults.js";
+import { SAVE_REAL, NEUTRAL, PROFILES } from "./defaults.js";
 import { bankCategory } from "./importer.js";
 
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -19,6 +19,9 @@ function compiled(state) {
 export function categorize(state, label, amount, bankCat = "") {
   const L = norm(label), ids = new Set(state.categories.map((c) => c.id));
   for (const [rx, c] of compiled(state)) if (ids.has(c) && rx.test(L)) return c;
+  // virement vers / depuis un de mes autres comptes (« To Prénom Nom », « Paiement envoyé par M PRENOM NOM »)
+  const me = state.profile && PROFILES[state.profile] && norm(PROFILES[state.profile].name);
+  if (me && ids.has("interne") && new RegExp(`^(TO|FROM|VIR(EMENT)?( INST| SEPA)?( DE| A)?\\s*:?|PAIEMENT ENVOYE PAR)\\s+(M\\.?|MR|MONSIEUR|MME|MADAME)?\\s*${me}\\b`).test(L)) return "interne";
   const g = bankCat && bankCategory(bankCat);
   if (g && ids.has(g)) return g;
   return amount > 0 ? "revenus" : "autre";
@@ -566,7 +569,10 @@ export function toClassify(state) {
     g.n++; g.total = r2(g.total + t.a); g.ids.push(t.id);
     if (t.d > g.last) { g.last = t.d; g.l = t.l; }
   }
-  return Object.values(groups).sort((a, b) => b.n - a.n || Math.abs(b.total) - Math.abs(a.total));
+  // avec des années d'historique, on ne demande que ce qui compte : récent, fréquent ou gros montant
+  const recent = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+  return Object.values(groups).filter((g) => g.last >= recent || g.n >= 3 || Math.abs(g.total) >= 100)
+    .sort((a, b) => b.n - a.n || Math.abs(b.total) - Math.abs(a.total));
 }
 /** Range toutes les opérations de ce commerçant et retient le choix pour les prochaines fois. */
 export function classifyGroup(state, g, c) {

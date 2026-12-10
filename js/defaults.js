@@ -1,7 +1,7 @@
 // Catégories et règles de classement de départ (reprises de Carnet)
 
 export const SAV_KW = ["LIVRET", "LIVRET A", "LDDS", "LEP", "LIVRET JEUNE", "PEL", "CEL", "ASSURANCE VIE", "PEA", "EPARGNE"];
-export const SPORT_KW = ["SPORT", "SPORTS", "DECATHLON", "INTERSPORT", "GO SPORT", "SPORT 2000", "BASIC FIT", "BASIC-FIT",
+export const SPORT_KW = ["EKOSPORT", "ALLTRICKS", "NJUKO", "ROCKTHESPORT", "SPORT", "SPORTS", "DECATHLON", "INTERSPORT", "GO SPORT", "SPORT 2000", "BASIC FIT", "BASIC-FIT",
   "FITNESS", "FITNESS PARK", "KEEP COOL", "NEONESS", "ON AIR", "ORANGE BLEUE", "CROSSFIT", "PISCINE", "ESCALADE",
   "ARKOSE", "CLIMB UP", "TENNIS", "PADEL", "GOLF", "YOGA", "PILATES", "UCPA", "STRAVA", "MARATHON", "TRAIL", "SKI"];
 export const DD_KW = ["DEBIT DIFFERE", "CARTE DIFFERE", "DIFFERE CARTE", "CB DIFFERE", "RELEVE CARTE", "RELEVE CB",
@@ -31,9 +31,9 @@ const CATS = [
 
 const R = {
   sorties: ["UBER EATS", "DELIVEROO", "JUST EAT", "RESTAURANT", "RESTO", "MCDONALD", "MCDONALDS", "MC DONALD", "BURGER KING",
-    "KFC", "BRASSERIE", "CAFE", "SUSHI", "PIZZA", "PIZZERIA", "CINEMA", "PATHE", "UGC", "BAR"],
+    "KFC", "AUTOGRILL", "BRASSERIE", "CAFE", "SUSHI", "PIZZA", "PIZZERIA", "CINEMA", "PATHE", "UGC", "BAR"],
   courses: ["CARREFOUR", "LECLERC", "AUCHAN", "LIDL", "INTERMARCHE", "MONOPRIX", "FRANPRIX", "CASINO", "SUPER U", "HYPER U",
-    "U EXPRESS", "ALDI", "NETTO", "PICARD", "BIOCOOP", "GRAND FRAIS", "CORA", "SPAR", "BOULANGERIE", "NATURALIA"],
+    "U EXPRESS", "ALDI", "NETTO", "BILLA", "PICARD", "BIOCOOP", "GRAND FRAIS", "CORA", "SPAR", "BOULANGERIE", "NATURALIA"],
   logement: ["LOYER", "SYNDIC", "FONCIA", "NEXITY"],
   energie: ["EDF", "ENGIE", "VEOLIA", "SUEZ", "SAUR", "EAU", "TOTALENERGIES ELEC"],
   transport: ["SNCF", "RATP", "NAVIGO", "PEAGE", "AUTOROUTE", "VINCI", "ESSO", "TOTAL", "TOTALENERGIES", "SHELL", "AVIA",
@@ -43,9 +43,9 @@ const R = {
   sante: ["PHARMACIE", "MEDECIN", "DOCTEUR", "DENTISTE", "LABORATOIRE", "CPAM", "MUTUELLE", "OPTIC", "OPTICIEN", "HOPITAL",
     "CLINIQUE", "DOCTOLIB"],
   shopping: ["AMAZON", "FNAC", "DARTY", "IKEA", "LEROY MERLIN", "CASTORAMA", "ZARA", "H&M", "KIABI", "CDISCOUNT", "ACTION",
-    "PRIMARK", "SEPHORA"],
+    "PRIMARK", "SEPHORA", "VINTED", "LEBONCOIN", "TEMU", "SHEIN", "STOCKX", "ZALANDO", "ARC'TERYX", "THE NORTH FACE", "SAMSUNG", "ALIEXPRESS"],
   assurances: ["ASSURANCE", "AXA", "MAIF", "MACIF", "MATMUT", "MAAF", "GMF", "ALLIANZ", "GROUPAMA"],
-  impots: ["DGFIP", "IMPOT", "IMPOTS", "TRESOR PUBLIC", "AMENDE", "ANTAI"],
+  impots: ["TRESORERIE", "DGFIP", "IMPOT", "IMPOTS", "TRESOR PUBLIC", "AMENDE", "ANTAI"],
   retraits: ["RETRAIT", "DAB"],
   versjoint: ["COMPTE JOINT", "CPTE JOINT", "CJ COURSES"],
   credit: ["ECHEANCE PRET", "ECH PRET", "REMBOURSEMENT PRET", "PRET IMMO"],
@@ -54,7 +54,7 @@ const R = {
   change: ["EXCHANGED TO", "EXCHANGE TO", "EXCHANGED FROM", "CHANGE EN", "CHANGE VERS", "ECHANGE EN", "ECHANGE VERS", "ECHANGE CONTRE",
     "ECHANGE DE DEVISES", "CHANGE DE DEVISES", "CONVERSION", "BUREAU DE CHANGE", "CHANGE DEVISE"],
   voyages: ["AIRBNB", "BOOKING", "HOTEL", "HOTELS", "EXPEDIA", "RYANAIR", "EASYJET", "AIR FRANCE", "TRANSAVIA", "VUELING", "VOLOTEA",
-    "LASTMINUTE", "ABRITEL", "CLUB MED", "OPODO", "CAMPING", "GITE", "IBIS", "CAMPANILE", "B&B HOTEL", "TRIVAGO", "EDREAMS"],
+    "LASTMINUTE", "ABRITEL", "CLUB MED", "OPODO", "CAMPING", "GITE", "IBIS", "CAMPANILE", "B&B HOTEL", "TRIVAGO", "EDREAMS", "GOTOGATE", "GO TO GATE"],
   loisirs: ["TICKETMASTER", "FNAC SPECTACLES", "BILLETTERIE", "CULTURA", "MUSEE", "CONCERT", "THEATRE", "BOWLING", "DISNEYLAND",
     "PUY DU FOU", "PARC ASTERIX", "ESCAPE", "LASER GAME", "KARTING", "SEETICKETS", "SHOTGUN", "FESTIVAL"],
   maison: ["LEROY MERLIN", "CASTORAMA", "BRICO DEPOT", "BRICOMARCHE", "MR BRICOLAGE", "IKEA", "CONFORAMA", "MAISONS DU MONDE",
@@ -83,11 +83,17 @@ export function defaultCategories() {
 
 export const NEW_CATS_017 = ["change", "voyages", "loisirs", "maison", "voiture", "beaute", "cadeaux", "enfants", "animaux", "education", "jeux", "dons", "frais"];
 export const ruleKw = R;
+/** Mouvements entre ses propres comptes / poches (Revolut…) : prioritaires sur tout le reste. */
+export const MOVE_RULES = [
+  ["SUR LA POCKET", "epargne"], ["RETRAIT DEPUIS UNE POCKET", "epargne"], ["DEPUIS LA POCKET", "epargne"], ["SAVINGS VAULT", "epargne"],
+  ["FROM FLEXIBLE ACCOUNT", "epargne"], ["VERS LE COMPTE D'INVESTISSEMENT", "epargne"], ["DU COMPTE D'INVESTISSEMENT", "epargne"],
+  ["REVOLUT DIGITAL ASSETS", "epargne"], ["RECHARGE SUR APPLE PAY", "interne"], ["RECHARGE VIA", "interne"], ["CB REVOLUT", "interne"], ["FLEXIBLE CASH FUNDS", "epargne"], ["COINBASE", "epargne"],
+];
 export function defaultRules() {
   const order = ["change", "voyages", "loisirs", "maison", "voiture", "beaute", "cadeaux", "enfants", "animaux", "education", "jeux", "dons",
     "sorties", "courses", "logement", "energie", "transport", "abonnements", "sante", "shopping",
     "assurances", "impots", "retraits", "versjoint", "credit", "epargne", "aides", "revenus", "frais"];
-  const rules = [];
+  const rules = MOVE_RULES.map(([kw, cat]) => ({ kw, cat }));
   for (const k of SPORT_KW) rules.push({ kw: k, cat: "sport" });
   for (const k of SAV_KW) rules.push({ kw: k, cat: "epargne" });
   for (const k of DD_KW) rules.push({ kw: k, cat: "dd" });

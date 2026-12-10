@@ -243,3 +243,23 @@ test("nouvelles catégories : change de devise, voyages, frais", () => {
   assert.equal(M.categorize(s, "GRAND FRAIS NANTES", -20), "courses");
   assert.equal(M.categorize(s, "VETERINAIRE DU PARC", -60), "animaux");
 });
+
+test("Revolut relevé complet : devises réunies, joint et Pockets à part", async () => {
+  const b = fx("revolut-complet.csv");
+  const res = analyse(await readBankFile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), "x.csv"), "x.csv");
+  const [perso, joint, poche] = res;
+  assert.equal(res.length, 3); // la vieille poche fermée est ignorée
+  assert.equal(perso.type, "courant");
+  assert.equal(perso.tx.length, 5);
+  assert.equal(perso.balance.bal, 130);
+  assert.equal(perso.ident, "FR7628233000010000000000001");
+  assert.equal(joint.type, "joint");
+  assert.equal(joint.balance.bal, 50);
+  assert.equal(poche.name, "Pocket Vacances");
+  assert.equal(poche.balance.bal, 40);
+  const S = emptyState(); S.profile = "emerick";
+  assert.equal(M.categorize(S, perso.tx[0].l, 200, perso.tx[0].bankCat), "interne");
+  assert.equal(M.categorize(S, "Change en USD", -10, "Changes"), "change");
+  assert.equal(M.categorize(S, "Sur la Pocket EUR Vacances depuis EUR", -40, "Autres"), "epargne");
+  assert.equal(M.categorize(S, "To Emerick Martin", -100, "Autres"), "interne");
+});

@@ -3,7 +3,7 @@ import {
   esc, eur, eur0, signedEur, todayStr, addDays, relDay, longDate, monthLabel, shiftMonth, plural, norm, uid,
   suggestKeyword, prettyLabel, fmtDate, daysBetween, MONTHS_S,
 } from "./util.js";
-import { PROFILES, ACCOUNT_TYPES, defaultCategories, NEW_CATS_017, ruleKw } from "./defaults.js";
+import { PROFILES, ACCOUNT_TYPES, defaultCategories, defaultRules, NEW_CATS_017, ruleKw, MOVE_RULES } from "./defaults.js";
 import { readBankFile, parseAmount } from "./parse.js";
 import { analyse, diagnose, mergeParts } from "./importer.js";
 import * as M from "./model.js";
@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.19";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.20";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -811,8 +811,8 @@ function groupFound(found) {
 }
 
 function importSheet(found, errors) {
-  const accOpts = (sel) => S.accounts.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("") + `<option value="new" ${sel === "new" ? "selected" : ""}>Nouveau compte…</option>`;
-  const items = found.map((f) => { const m = M.matchAccount(S, f.res); return { ...f, acc: m ? m.id : "new", name: f.res.type === "livret" ? savingsName(f.res) : f.res.bank || f.file.replace(/\.[^.]+$/, ""), type: f.res.type }; });
+  const accOpts = (sel) => S.accounts.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("") + `<option value="new" ${sel === "new" ? "selected" : ""}>Nouveau compte…</option><option value="skip" ${sel === "skip" ? "selected" : ""}>Ne pas importer</option>`;
+  const items = found.map((f) => { const m = M.matchAccount(S, f.res); return { ...f, acc: m ? m.id : "new", name: f.res.name || (f.res.type === "livret" ? savingsName(f.res) : f.res.bank || f.file.replace(/\.[^.]+$/, "")), type: f.res.type }; });
   const body = `<div style="height:6px"></div>` + items.map((it, i) => {
     const ds = it.res.tx.map((t) => t.d).sort();
     return `<div class="section"><div class="section-h"><span class="cap">${esc(it.file)}</span></div><div class="group">
@@ -831,6 +831,7 @@ function importSheet(found, errors) {
     done: () => {
       let added = 0, repl = 0; const before = S.reimb.filter((r) => r.done).length;
       for (const it of items) {
+        if (it.acc === "skip") continue;
         let acc = S.accounts.find((a) => a.id === it.acc);
         if (!acc) acc = M.createAccount(S, { name: it.name || "Compte", type: it.type, bank: it.res.bank, ident: it.res.ident });
         const r = M.importTx(S, acc, it.res);
@@ -1365,6 +1366,20 @@ function migrate(s) {
       else if (t.c === "autre") t.c = M.categorize(s, t.l, t.a);
     }
     s.mig017 = 1;
+  }
+  if (!s.mig020) {
+    // 0.20 : virements vers les Pockets / l'épargne Revolut, recharges → plus comptés comme dépenses
+    const have = new Set(s.rules.map((r) => r.kw));
+    s.rules = [...MOVE_RULES.filter(([kw]) => !have.has(kw)).map(([kw, cat]) => ({ kw, cat })), ...s.rules];
+    for (const r of defaultRules()) if (!have.has(r.kw) && !MOVE_RULES.some(([k]) => k === r.kw)) { s.rules.push(r); have.add(r.kw); }
+    const st = { rules: MOVE_RULES.map(([kw, cat]) => ({ kw, cat })), categories: s.categories };
+    for (const t of s.tx || []) {
+      if (t.m) continue;
+      const c = M.categorize(st, t.l, t.a);
+      if (c !== "autre" && c !== "revenus") t.c = c;
+      else if (t.c === "autre" || t.c === "revenus") t.c = M.categorize(s, t.l, t.a);
+    }
+    s.mig020 = 1;
   }
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
   return s;

@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.20 | 10 déc. 2026 | Lecture faite sur de vrais relevés : PDF Caisse d’Épargne (signe + / − bien lu, compte courant, LDDS et parts sociales séparés, soldes justes) ; CSV Revolut complet (toutes les devises en un compte, compte joint, Pockets, épargne, 3 ans d’historique) ; virements entre mes comptes, Pockets et recharges plus comptés comme dépenses ; option « Ne pas importer » ; questions de classement limitées aux dépenses récentes, fréquentes ou importantes |
 | 0.19 | 10 déc. 2026 | Import : les relevés d’un même compte (un PDF par mois…) sont réunis en une seule carte, doublons retirés, solde le plus récent ; un livret n’est plus confondu avec « Caisse d’Épargne » ; diagnostic anonyme aussi pour les PDF |
 | 0.18 | 10 déc. 2026 | 13 nouvelles catégories (Change de devise — compté ni en dépense ni en revenu —, Voyages, Loisirs, Maison, Entretien voiture, Beauté, Cadeaux, Enfants, Animaux, Études, Jeux et paris, Dons, Frais bancaires) avec leurs mots-clés, opérations « Non classé » rangées automatiquement ; 12 couleurs et ~40 icônes de plus |
 | 0.17 | 10 déc. 2026 | Les messages s’affichent en bas (ils ne cachent plus les boutons Créer/Fermer) ; une nouvelle version arrivée pendant qu’une fiche est ouverte s’installe toute seule à sa fermeture |

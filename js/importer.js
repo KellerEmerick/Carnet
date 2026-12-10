@@ -21,8 +21,8 @@ const CAT_GUESS = {
   animaux: ["ANIMAUX", "ANIMAUX DE COMPAGNIE"],
   education: ["EDUCATION", "FORMATION", "ETUDES"],
   dons: ["DONS", "DONS ET CHARITES", "ASSOCIATIONS"],
-  frais: ["FRAIS BANCAIRES", "FRAIS BANCAIRES ET COTISATIONS", "FEE", "FEES", "COMMISSIONS"],
-  change: ["EXCHANGE", "CHANGE", "ECHANGE", "CHANGE DE DEVISES"],
+  frais: ["FRAIS BANCAIRES", "FRAIS BANCAIRES ET COTISATIONS", "FEE", "FEES", "COMMISSIONS", "FRAIS"],
+  change: ["EXCHANGE", "CHANGE", "CHANGES", "ECHANGE", "CHANGE DE DEVISES"],
   logement: ["LOYERS ET TRAITES", "LOYER", "HABITATION", "LOGEMENT"],
   energie: ["ENERGIE EAU, GAZ, ELECTRICITE, FIOUL", "ENERGIE", "EAU", "ELECTRICITE", "GAZ"],
   abonnements: ["INTERNET ET TELEPHONIE", "TELEPHONIE", "INTERNET", "ABONNEMENTS"],
@@ -31,7 +31,7 @@ const CAT_GUESS = {
   shopping: ["VETEMENTS ET CHAUSSURES", "SHOPPING", "HIGH-TECH/ELECTROMENAGER"],
   assurances: ["ASSURANCES", "ASSURANCE"],
   impots: ["IMPOTS ET TAXES", "IMPOTS", "TAXES"],
-  retraits: ["RETRAIT D'ESPECES", "RETRAITS", "RETRAIT", "CASH", "ATM"],
+  retraits: ["RETRAIT D'ESPECES", "RETRAITS", "RETRAIT", "CASH", "ATM", "DAB"],
   epargne: ["LIVRETS", "EPARGNE", "PLACEMENT FINANCIER"],
   revenus: ["SALAIRES", "SALAIRE", "REVENUS", "AIDES ET ALLOCATIONS"],
   interne: ["VIREMENT INTERNE", "VIREMENTS INTERNES"],
@@ -122,6 +122,8 @@ function detectIdent(topText, fileName) {
 export function analyse(sheets, fileName = "") {
   const results = [];
   for (const sh of sheets) {
+    const rv = revolutFull(sh.rows);
+    if (rv) { results.push(...rv); continue; }
     const ctx = sh.rows.slice(0, 15).map((r) => r.join(" ")).join(" ");
     const blocks = splitBlocks(sh.rows);
     let part = [];
@@ -169,6 +171,78 @@ export function mergeParts(list) {
   const withBal = list.filter((r) => r.balance != null).sort((a, b) => (bd(a) < bd(b) ? 1 : -1));
   const first = list[0];
   return { ...first, tx, balance: withBal.length ? withBal[0].balance : null, skipped: list.reduce((s, r) => s + r.skipped, 0), sheet: first.sheet, diag: { ...first.diag, parts: list.length } };
+}
+
+// ---------------------------------------------------------------- relevé complet Revolut (CSV « tous les comptes »)
+// Récapitulatifs (IBAN, solde de clôture de chaque compte) puis relevés de transactions :
+// Compte personnel (EUR), (USD)…, Compte joint (EUR), Pockets (« Noël (EUR) »…), Épargne, Investissements, Cryptos.
+const cell = (r, i) => String((r && r[i]) ?? "").trim();
+const one = (r) => { const c = r.filter((x) => String(x ?? "").trim() !== ""); return c.length === 1 ? String(c[0]).trim() : ""; };
+function revolutFull(rows) {
+  const group = (t) => /R[ée]capitulatifs?$/i.test(t) ? "sum" : /(Relev[ée]s de transactions|Transaction Statements)$/i.test(t) ? "tx" : "";
+  if (!rows.some((r) => /^Comptes courants R[ée]capitulatifs?$/i.test(one(r)))) return null;
+  const infos = [], blocks = [];
+  let part = "", kind = "", title = "", info = null;
+  const seen = {};
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i], t = one(r);
+    const g = t && group(t);
+    if (g) { part = g; kind = /^Comptes courants/i.test(t) ? "courant" : /^Comptes [ée]pargne/i.test(t) ? "epargne" : "autre"; continue; }
+    if (t && /\([A-Z]{3}\)$/.test(t) && !/^Relev/i.test(t)) {
+      title = t.replace(/\s+/g, " ");
+      const key = kind + "|" + title; seen[key] = (seen[key] || 0) + (part === "sum" ? 1 : 0);
+      if (part === "sum") { info = { kind, title, n: seen[key], iban: "", close: null, closed: false }; infos.push(info); }
+      else { blocks.push({ kind, title, n: (blocks.filter((b) => b.kind === kind && b.title === title).length) + 1, rows: [] }); }
+      continue;
+    }
+    if (part === "sum" && info) {
+      if (/^Num[ée]ro de compte/i.test(cell(r, 0)) && /^FR\d{2}/.test(cell(r, 1))) info.iban = cell(r, 1);
+      if (/^Date de fermeture$/i.test(cell(r, 2)) && cell(r, 3)) info.closed = true;
+      if (/^Solde de cl[ôo]ture$/i.test(cell(r, 2))) info.close = parseAmount(cell(r, 3));
+    }
+    if (part === "tx" && blocks.length && title) blocks[blocks.length - 1].rows.push(r);
+  }
+  const out = [];
+  const read = (b) => {
+    const tx = []; let head = null, bal = null;
+    for (const r of b.rows) {
+      if (/^Date$/i.test(cell(r, 0))) {
+        const h = r.map((c) => String(c ?? ""));
+        head = { a: h.findIndex((c) => /entrant.?\/.?sortant|^Net interest$|int[ée]r[êe]ts? nets?/i.test(c)), bal: h.findIndex((c) => /^Solde$/i.test(c)), cat: h.findIndex((c) => /^Cat[ée]gorie$/i.test(c)) };
+        if (head.a < 0) head = null;
+        continue;
+      }
+      if (!head || /^Total$/i.test(cell(r, 0))) continue;
+      const d = parseDate(cell(r, 0)), a = parseAmount(cell(r, head.a)), l = cell(r, 1);
+      if (!d || isNaN(a) || !l || Math.abs(a) < 0.005) continue;
+      tx.push({ d, l, a: Math.round(a * 100) / 100, bankCat: head.cat >= 0 ? cell(r, head.cat) : "" });
+      if (head.bal >= 0 && cell(r, head.bal) !== "") { const v = parseAmount(cell(r, head.bal)); if (!isNaN(v) && (!bal || d >= bal.date)) bal = { date: d, bal: v }; }
+    }
+    return { tx, bal };
+  };
+  const last = (tx) => tx.reduce((m, t) => (t.d > m ? t.d : m), "");
+  const infoOf = (b) => infos.find((x) => x.kind === b.kind && x.title === b.title && x.n === b.n) || infos.find((x) => x.kind === b.kind && x.title === b.title) || {};
+  // 1. compte personnel : toutes les devises ensemble (montants convertis en €)
+  const perso = blocks.filter((b) => b.kind === "courant" && /^Compte personnel/i.test(b.title));
+  if (perso.length) {
+    const tx = perso.flatMap((b) => read(b).tx).sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : 0));
+    const ib = infos.filter((x) => x.kind === "courant" && /^Compte personnel/i.test(x.title));
+    const close = ib.reduce((s, x) => s + (x.close || 0), 0);
+    out.push({ bank: "Revolut", ident: (ib.find((x) => x.iban) || {}).iban || "", type: "courant", name: "Revolut", tx, balance: ib.length ? { date: last(tx), bal: Math.round(close * 100) / 100 } : null, skipped: 0, sheet: "Compte personnel" });
+  }
+  // 2. comptes joints, Pockets encore ouvertes, compte épargne
+  for (const b of blocks) {
+    if (b.kind === "courant" && /^Compte personnel/i.test(b.title)) continue;
+    if (b.kind !== "courant" && b.kind !== "epargne") continue;
+    const inf = infoOf(b), { tx, bal } = read(b);
+    const joint = /^Compte joint/i.test(b.title), name = b.title.replace(/\s*\([A-Z]{3}\)$/, "").trim();
+    if (inf.closed && !(inf.close > 0)) continue; // Pocket fermée : rien à suivre
+    if (!(inf.close > 0) && (!tx.length || last(tx) < new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10))) continue; // vide depuis longtemps
+    const ident = joint ? inf.iban || "joint-" + b.n : (inf.iban || "revolut") + ":" + norm(name);
+    out.push({ bank: "Revolut", ident, type: joint ? "joint" : "livret", name: joint ? "Revolut joint" : b.kind === "epargne" ? "Revolut épargne" : "Pocket " + name, tx,
+      balance: inf.close != null ? { date: last(tx) || (bal && bal.date) || "", bal: inf.close } : bal, skipped: 0, sheet: b.title });
+  }
+  return out.length ? out : null;
 }
 
 /** Découpe une feuille là où commence un tableau d'opérations (une ligne d'en-tête avec une colonne « date »). */
