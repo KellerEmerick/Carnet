@@ -454,7 +454,13 @@ export function netWorth(state) {
   // « Mes économies » : sans le prêt immo (il a sa propre rubrique)
   const net = r2(rows.reduce((s, r) => s + (r.acc.type === "credit" ? 0 : r.value || 0), 0));
   rows.sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity)); // du plus gros au plus petit
-  return { rows, by, net };
+  const locked = r2(rows.reduce((s, r) => s + (r.acc.type !== "credit" && isLocked(r.acc) ? r.value || 0 : 0), 0));
+  return { rows, by, net, locked };
+}
+/** Épargne bloquée (assurance vie, PEL, PEE…) : choisi dans la fiche du compte, sinon deviné d'après le nom. */
+export function isLocked(a) {
+  if (a.locked != null) return !!a.locked;
+  return /ASSURANCE VIE|\bPEL\b|\bPEE\b|\bPER\b|\bPERCO|PARTS SOCIALES|EPARGNE SALARIALE|COMPTE A TERME|\bCAT\b/.test(norm(a.name || ""));
 }
 
 /** Garde une photo du patrimoine chaque mois (pour la courbe). */

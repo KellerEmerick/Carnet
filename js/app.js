@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.53";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.54";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -367,12 +367,14 @@ function screenPatrimoine() {
   const hist = Object.entries(S.history || {}).sort();
   const prev = hist.length > 1 ? hist[hist.length - 2][1].net : null;
   h += `<div class="sum" style="margin-bottom:8px"><div class="lbl">Mes économies</div><div class="big">${eur0(nw.net)}</div>
-    <div class="per">${prev != null ? `<b class="num ${nw.net - prev >= 0 ? "pos" : "bad"}">${signedEur(nw.net - prev, 0)}</b> depuis ${monthLabel(hist[hist.length - 2][0]).toLowerCase()}` : "La courbe se construit mois après mois."}</div></div>`;
+    <div class="per">${prev != null ? `<b class="num ${nw.net - prev >= 0 ? "pos" : "bad"}">${signedEur(nw.net - prev, 0)}</b> depuis ${monthLabel(hist[hist.length - 2][0]).toLowerCase()}` : "La courbe se construit mois après mois."}</div>
+    ${nw.locked ? `<div style="display:flex;gap:10px;margin-top:12px"><div class="group" style="flex:1;padding:10px 12px"><div class="s">Dispo tout de suite</div><div class="num" style="font-size:20px;font-weight:700;color:${GREEN}">${eur0(nw.net - nw.locked)}</div></div>
+      <div class="group" style="flex:1;padding:10px 12px"><div class="s">🔒 Bloquée</div><div class="num" style="font-size:20px;font-weight:700">${eur0(nw.locked)}</div></div></div>` : ""}</div>`;
   if (hist.length > 1) h += `<div style="margin:0 16px 4px">${spark(hist.map(([, v]) => v.net), nw.net >= (prev || 0) ? GREEN : RED)}</div>
     <div style="display:flex;justify-content:space-between;margin:0 18px 18px" class="s">${[hist[0], hist[Math.floor(hist.length / 2)], hist[hist.length - 1]].map(([mm]) => `<span>${MONTHS_S[+mm.slice(5, 7) - 1]}</span>`).join("")}</div>`;
   else h += `<div style="height:10px"></div>`;
-  const groups = [["livret", "Épargne", "coins", BLUE], ["especes", "Espèces", "cash", "#2DB24F"], ["invest", "Actions et placements", "trend", GREEN]]
-    .sort((a, b) => (nw.by[b[0]] || 0) - (nw.by[a[0]] || 0)); // du plus gros au plus petit
+  // ordre fixe : épargne, actions, puis espèces (dans chaque groupe, du plus gros au plus petit)
+  const groups = [["livret", "Épargne", "coins", BLUE], ["invest", "Actions et placements", "trend", GREEN], ["especes", "Espèces", "cash", "#2DB24F"]];
   groups.push(["credit", "Prêt immobilier", "key", "#5E6AD2"]);
   for (const [type, label, ico, color] of groups) {
     if (type === "credit") {
@@ -390,6 +392,7 @@ function screenPatrimoine() {
         if (cost) { const g = ((r.value - cost) / cost) * 100; extra = `<div class="s" style="text-align:right;font-weight:600;color:${g >= 0 ? GREEN : RED}">${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(0)} %</div>`; }
       }
       if (a.auto && a.auto.amount) s += ` · +${eur0(a.auto.amount)}/mois`;
+      if (M.isLocked(a)) s = "🔒 bloquée · " + s;
       if (a.type === "credit" && a.loan) { const ls = M.loanStatus(a.loan); if (ls) s = `${eur0(ls.payment)}/mois · fin ${monthLabel(ls.end).toLowerCase()}`; }
       if ((a.type === "courant" || a.type === "joint") && a.overdraft && r.value != null) s = `${eur0(r.value + Number(a.overdraft))} dispo · découvert ${eur0(a.overdraft)}`;
       if (a.type === "livret" && a.cap) s = Math.round(((r.value || 0) / a.cap) * 100) + " % du plafond";
@@ -399,8 +402,8 @@ function screenPatrimoine() {
   }
   h += `<div class="section"><div class="section-h"><span class="cap">Ajouter</span></div><div class="addgrid">
     <button data-a="newSaving">${ic({ color: BLUE, icon: "coins" }, "round")}<span>Poche Revolut ou livret</span></button>
-    <button data-a="newPocket">${ic({ color: "#2DB24F", icon: "cash" }, "round")}<span>Espèces</span></button>
     <button data-a="newPortfolio">${ic({ color: GREEN, icon: "trend" }, "round")}<span>Actions</span></button>
+    <button data-a="newPocket">${ic({ color: "#2DB24F", icon: "cash" }, "round")}<span>Espèces</span></button>
     <button data-a="newLoan">${ic({ color: "#5E6AD2", icon: "key" }, "round")}<span>Prêt immo</span></button></div></div>`;
   const hid = S.accounts.filter((a) => a.hidden && !a.closed);
   if (hid.length) h += `<p class="foot" style="margin:0 20px 18px">Pas comptés ici : ${hid.map((a) => esc(a.name)).join(", ")}. Réglages → Comptes pour les remettre.</p>`;
@@ -412,9 +415,8 @@ function screenPatrimoine() {
 function pageSettings() {
   let h = titlebar("Réglages", { back: "Retour" });
   h += section("Profil", `<div class="row"><div class="main">Profil</div><div class="v muted">${esc(me().name)}</div></div>`);
-  h += section("Mode", `<label class="row"><div class="main"><div class="t">Mode complet</div><div class="s">Relevés, opérations, stats, compte joint</div></div><span class="switch"><input type="checkbox" data-a="setMode" ${isSimple() ? "" : "checked"}><i></i></span></label>
-    ${isSimple() ? `<button class="row" data-a="redoSetup"><div class="main">Refaire le départ</div><div class="v muted">salaire et charges</div>${chev}</button>` : ""}`,
-  { foot: isSimple() ? "Le mode simple : ton salaire, tes charges fixes, tes primes et ta CAF chaque mois, et ton épargne. Tes anciens relevés sont gardés." : "" });
+  h += section("Mon départ", `${isSimple() ? `<button class="row" data-a="redoSetup"><div class="main">Refaire le départ</div><div class="v muted">salaire et charges</div>${chev}</button>` : ""}`,
+  { foot: "Ton salaire et tes charges fixes de départ." });
   if (isSimple()) {
     if (S.features.invest) h += section("Cours de bourse", `<div class="field"><label for="pk2">Clé Twelve Data</label><input id="pk2" placeholder="à coller ici" value="${esc(S.priceApi.key)}" data-in="priceKey" autocomplete="off" autocapitalize="off"></div>`,
       { foot: "Gratuite sur twelvedata.com. Seul le symbole de l’action est envoyé pour connaître son cours." });
@@ -1102,6 +1104,7 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
     <div class="field"><label>Type</label><select name="type">${types.map(([k, t]) => `<option value="${k}" ${k === a.type ? "selected" : ""}>${t.label}</option>`).join("")}</select></div>
     ${a.type === "especes" ? "" : `<div class="field"><label>Banque</label><input name="bank" value="${esc(a.bank || "")}" placeholder="facultatif"></div>`}
     ${a.type === "courant" || a.type === "joint" ? `<div class="field"><label>Découvert autorisé</label><input name="overdraft" inputmode="decimal" value="${a.overdraft || ""}" placeholder="0"><span class="muted">€</span></div>` : ""}
+    ${!["courant", "joint", "credit"].includes(a.type) ? `<label class="row"><div class="main"><div class="t">Argent bloqué</div><div class="s">Assurance vie, PEL, PEE, parts sociales… pas retirable tout de suite</div></div><span class="switch"><input type="checkbox" name="locked" ${M.isLocked(a) ? "checked" : ""}><i></i></span></label>` : ""}
     ${!isNew && !["courant", "joint", "credit"].includes(a.type) ? `<label class="row"><div class="main"><div class="t">Compter dans mes économies</div></div><span class="switch"><input type="checkbox" name="inpat" ${a.hidden ? "" : "checked"}><i></i></span></label>` : ""}
     ${a.type === "livret" ? `<div class="field"><label>Versé chaque mois</label><input name="autoAmt" inputmode="decimal" value="${(a.auto && a.auto.amount) || ""}" placeholder="ex. 30"><span class="muted">€</span></div>
       <div class="field"><label>Le</label><input name="autoDay" inputmode="numeric" value="${(a.auto && a.auto.day) || ""}" placeholder="1"><span class="muted">du mois</span></div>` : ""}
@@ -1127,7 +1130,7 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
       <div class="field"><label>Taux</label><input name="lrate" inputmode="decimal" value="${L.rate ?? ""}" placeholder="3,5"><span class="muted">%</span></div>
       <div class="field"><label>Durée</label><input name="lmonths" inputmode="numeric" value="${L.months ? L.months / 12 : ""}" placeholder="25"><span class="muted">ans</span></div>
       <div class="field"><label>1re échéance</label><input name="lstart" type="date" value="${L.start || ""}"></div>`,
-    { foot: (() => { const ls = M.loanStatus(L); return ls ? `Mensualité ${eur(ls.payment)} · ${ls.paid} payées, ${ls.left} restantes · capital restant dû ${eur0(ls.crd)}.` : "Le capital restant dû se calcule tout seul chaque mois. Ajoute aussi la maison (type « Livret / épargne » ou « Investissements ») avec sa valeur estimée."; })() });
+    { foot: "Regarde ton offre de prêt : il suffit de ces 4 chiffres, le reste se calcule tout seul chaque mois." });
   } else if (!isNew) {
     const b = M.balanceAt(S, a);
     body += section("", `<button class="row" data-a="setBalance" data-id="${a.id}"><div class="main"><div class="t">Solde</div><div class="s">${a.anchor ? "indiqué au " + fmtDate(a.anchor.date) + (a.anchor.src ? " (" + a.anchor.src + ")" : "") : a.auto ? "depuis le " + fmtDate(a.auto.from) : "inconnu"}${a.auto ? ` · +${eur0(a.auto.amount)} le ${a.auto.day} de chaque mois` : ""}</div></div>
@@ -1152,6 +1155,7 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
         }
       }
       const ip = sh.querySelector('[name="inpat"]'); if (ip) target.hidden = !ip.checked;
+      const lk = sh.querySelector('[name="locked"]'); if (lk) target.locked = lk.checked;
       if (sh.querySelector('[name="overdraft"]')) { const od = parseAmount(sheetVal("overdraft", sh)); target.overdraft = isNaN(od) ? 0 : Math.abs(od); }
       if (target.type === "credit" && sh.querySelector('[name="lamount"]')) {
         target.loan = { amount: num(sheetVal("lamount", sh)), rate: num(sheetVal("lrate", sh)), months: Math.round(num(sheetVal("lmonths", sh)) * 12), start: sheetVal("lstart", sh) };
@@ -1166,11 +1170,10 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
 /** Prêt immo : où j'en suis. */
 function loanCard(a, click = true) {
   const ls = a.loan && M.loanStatus(a.loan);
-  const inner = ls ? `${kpi(eur0(ls.crd), "restant dû")}${bar(ls.pct, "#5E6AD2")}
-    <div class="s" style="margin-top:6px;display:flex;justify-content:space-between"><span><b>${Math.round(ls.pct * 100)} %</b> du capital remboursé</span><span>${eur0(ls.repaid)} sur ${eur0(a.loan.amount)}</span></div>
-    ${ls.paid ? `<div class="s" style="margin-top:4px">Déjà payé <b>${eur0(ls.payment * ls.paid)}</b> en ${plural(ls.paid, "mensualité")} : ${eur0(ls.repaid)} de capital + ${eur0(ls.interestPaid)} d’intérêts (au début, les intérêts pèsent plus)</div>` : ""}
-    <div class="s" style="margin-top:4px">${eur(ls.payment)}/mois · ${plural(ls.left, "mensualité")} restantes · fin ${monthLabel(ls.end).toLowerCase()}</div>
-    <div class="s">Intérêts sur toute la durée : ${eur0(ls.interestTotal)}</div>`
+  const yl = Math.floor(ls ? ls.left / 12 : 0), ml = ls ? ls.left % 12 : 0;
+  const inner = ls ? `${kpi(eur0(ls.crd), "à rembourser")}${bar(ls.pct, "#5E6AD2")}
+    <div class="s" style="margin-top:6px;display:flex;justify-content:space-between"><span>${eur0(ls.payment)} par mois</span><span>fini en ${monthLabel(ls.end).toLowerCase()}</span></div>
+    <div class="s" style="margin-top:2px">Encore ${yl ? plural(yl, "an") : ""}${yl && ml ? " et " : ""}${ml ? ml + " mois" : ""}</div>`
     : `<div class="s">Indique le montant emprunté, le taux, la durée et la 1re échéance.</div>`;
   return hcard("#5E6AD2", "key", a.name, "", inner, click ? `data-a="account" data-id="${a.id}"` : "");
 }
@@ -1751,11 +1754,6 @@ A.charge = (d) => {
   });
 };
 A.chargeDel = (d) => { const sp = M.simpleState(S); sp.charges = sp.charges.filter((x) => x.id !== d.id); closeAll(); commit("Supprimée"); };
-A.setMode = () => {
-  S.mode = isSimple() ? "complet" : "simple";
-  ui.page = null; ui.tab = isSimple() ? "smois" : "home"; Store.save(S, true); render();
-  toast(isSimple() ? "Mode simple" : "Mode complet");
-};
 A.redoSetup = () => { M.simpleState(S).setup = false; ui.setup = 1; ui.page = null; render(); };
 
 // ------------------------------------------------------------------ erreurs inattendues
@@ -1906,7 +1904,7 @@ function migrate(s) {
     for (const t of s.tx || []) if (M.FX_RX.test(norm(t.l)) && t.c !== "change") t.c = "change";
     s.mig052 = 1;
   }
-  if (!s.mode) s.mode = "simple"; // 0.34 : l'app passe en mode simple (le mode complet reste dans Réglages)
+  s.mode = "simple"; // 0.54 : le mode complet n'existe plus // 0.34 : l'app passe en mode simple (le mode complet reste dans Réglages)
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
   return s;
 }

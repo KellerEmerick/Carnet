@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.54 | 10 déc. 2026 | Plus de mode complet. Prêt immo simplifié (à rembourser, par mois, fin, temps restant). Épargne : option « Argent bloqué » par compte (devinée pour assurance vie, PEL, PEE…) et total dispo tout de suite / bloquée. Actions au-dessus des espèces. |
 | 0.53 | 10 déc. 2026 | CAF par trimestre à partir du 1er versement (novembre 2026) : montant repris jusqu’au trimestre suivant, redemandé en février, mai, août, novembre. Réglable dans la fiche CAF. |
 | 0.52 | 10 déc. 2026 | Stats : plus d’enveloppes, seulement les tendances. Catégories en moyenne par mois avec leur part et la flèche du dernier mois (plus de 0). Changes en dollars toujours hors dépenses. Nouvelle carte Repères (par jour, courses par semaine, mois le plus et le moins cher, sur un an, charges fixes). |
 | 0.51 | 10 déc. 2026 | Épargne : « Versé chaque mois » sur les livrets et l’assurance vie, le solde monte tout seul chaque mois au jour choisi. |
