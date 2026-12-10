@@ -39,12 +39,15 @@ export function upgrade(s) {
   return s;
 }
 
-let timer = null;
+let timer = null, onSaved = null;
+/** Appelé après chaque enregistrement (copie en ligne). */
+export const setOnSaved = (f) => { onSaved = f; };
 export function save(state, now = false) {
   state.updated = Date.now();
   clearTimeout(timer);
   const run = async () => {
     await put("state", JSON.parse(JSON.stringify(state)));
+    try { if (onSaved) onSaved(); } catch {}
     const k = "backup-" + todayStr();
     if (!(await get(k))) {
       await put(k, JSON.parse(JSON.stringify(state)));

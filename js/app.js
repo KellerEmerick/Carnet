@@ -8,6 +8,7 @@ import { readBankFile, parseAmount } from "./parse.js";
 import { analyse, diagnose, mergeParts } from "./importer.js";
 import * as M from "./model.js";
 import * as Store from "./store.js";
+import * as Cloud from "./cloud.js";
 import { parseApplePay, searchSymbol, fetchQuote, fxToEur } from "./extras.js";
 import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
@@ -21,7 +22,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.77";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.78";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -99,10 +100,12 @@ function banner(color, ico, t, s, attrs) {
 function screenWelcome(step = 1) {
   if (step === 1) {
     return `<div class="welcome"><img class="logo" src="icons/carnet2-192.png" alt="">
-      <h1>${APP_NAME}</h1><p>Nos comptes à deux, simplement : ce qu’il nous reste chaque mois, notre épargne, notre prêt. Tout reste dans ce téléphone.</p>
+      <h1>${APP_NAME}</h1><p>Nos comptes à deux, simplement : ce qu’il nous reste chaque mois, notre épargne, notre prêt.</p>
       <div class="section"><div class="group">
         ${Object.entries(PROFILES).map(([k, p]) => `<button class="row" data-a="pickProfile" data-k="${k}"><div class="main"><div class="t">Je suis ${esc(p.name)}</div></div>${chev}</button>`).join("")}
-      </div></div></div>`;
+      </div></div>
+      <div class="section"><button class="btn tinted" data-a="cloudRestore">${icon("down", 20)} Récupérer mes données en ligne</button>
+      <button class="link" data-a="restore" style="display:block;margin:14px auto 0;min-height:44px;font-weight:600">Restaurer depuis un fichier</button></div></div>`;
   }
   return `<div class="welcome"><h1>Ta paie</h1><p>Le budget se calcule d’une paie à la suivante.</p>
     <div class="seg">${[["fixe", "Date fixe"], ["auto", "Elle varie"], ["mois", "Du 1er au 31"]].map(([k, l]) =>
@@ -471,7 +474,8 @@ function pageSettings() {
   if (isSimple()) {
     if (S.features.invest) h += section("Cours de bourse", `<div class="field"><label for="pk2">Clé Twelve Data</label><input id="pk2" placeholder="à coller ici" value="${esc(S.priceApi.key)}" data-in="priceKey" autocomplete="off" autocapitalize="off"></div>`,
       { foot: "Gratuite sur twelvedata.com. Seul le symbole de l’action est envoyé pour connaître son cours." });
-    h += section("Sauvegarde", `<button class="row" data-a="export"><div class="main">Exporter une sauvegarde</div>${chev}</button>
+    h += cloudSection();
+    h += section("Sauvegarde dans un fichier", `<button class="row" data-a="export"><div class="main">Exporter une sauvegarde</div>${chev}</button>
       <button class="row" data-a="restore"><div class="main">Restaurer une sauvegarde</div>${chev}</button>`);
     h += section("", `<button class="row" data-a="wipe"><div class="main bad">Tout effacer</div></button>`);
     return h + `${appFoot()}`;
@@ -2036,6 +2040,57 @@ A.jointDel = (d) => { S.tx = S.tx.filter((x) => x.id !== d.id); closeAll(); comm
 // Apparence : réglage propre à ce téléphone (pas une donnée de compte)
 A.setTheme = (d) => { try { localStorage.setItem("carnet-theme", d.k); } catch {} applyTheme(); render(); };
 applyTheme();
+
+// ------------------------------------------------------------------ copie en ligne (chiffrée, GitHub privé)
+const cloudPayload = () => ({ state: S, theme: theme() });
+function cloudSection() {
+  const c = Cloud.config();
+  if (!Cloud.enabled()) return section("Copie en ligne", `<button class="row" data-a="cloudSetup"><div class="main"><div class="t">Activer la copie automatique</div><div class="s">Tout est recopié, chiffré, après chaque changement</div></div>${chev}</button>`,
+    { foot: "Sans elle, si l’app est supprimée de l’écran d’accueil, tout est perdu." });
+  const st = c.err ? `<span class="bad">${esc(c.err)}</span>` : c.last ? `Dernière copie ${relTime(c.last)}` : "Pas encore de copie";
+  return section("Copie en ligne", `<div class="row"><div class="main"><div class="t">Copie automatique activée</div><div class="s">${st}</div></div>${icon("check", 20, 2.6, GREEN)}</div>
+    <button class="row" data-a="cloudNow"><div class="main" style="color:var(--accent)">Copier maintenant</div></button>
+    <button class="row" data-a="cloudSetup"><div class="main">Changer le jeton ou le mot de passe</div>${chev}</button>`,
+    { foot: "Chiffrée avec ton mot de passe dans ton dépôt GitHub privé « carnet-donnees ». Garde le jeton et le mot de passe dans Notes : ils servent à tout récupérer." });
+}
+function relTime(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "à l’instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `le ${fmtDate(new Date(t).toISOString().slice(0, 10))}`; }
+function cloudFields(c = {}) {
+  return section("", `<div class="field"><label>Jeton GitHub</label><input name="ctoken" value="${esc(c.token || "")}" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="field"><label>Mot de passe</label><input name="cpass" type="password" value="${esc(c.pass || "")}" placeholder="le même pour vous deux" autocomplete="off"></div>`);
+}
+A.cloudSetup = () => {
+  const sh = openSheet("Copie en ligne", cloudFields(Cloud.config() || {}) + `<p class="foot" style="margin:0 20px 16px">Le jeton te donne accès au dépôt privé, le mot de passe chiffre tout (personne d’autre ne peut lire, même GitHub). Note les deux dans Notes ou Mots de passe.</p>`, {
+    doneLabel: "Activer",
+    done: async () => {
+      const token = sheetVal("ctoken", sh).trim(), pass = sheetVal("cpass", sh);
+      if (!token || pass.length < 4) { toast("Jeton et mot de passe (4 caractères min.) nécessaires"); return false; }
+      Cloud.setConfig({ token, pass });
+      toast("Copie en cours…"); await Cloud.sendNow(); const c = Cloud.config();
+      if (c && c.err) { toast(c.err); } else toast("Copie en ligne faite");
+      render();
+    },
+  });
+};
+A.cloudNow = async () => { toast("Copie en cours…"); await Cloud.sendNow(); const c = Cloud.config(); toast(c && c.err ? c.err : "Copie en ligne faite"); render(); };
+A.cloudRestore = () => {
+  const c = Cloud.config() || {};
+  const sh = openSheet("Récupérer mes données", section("", `<div class="seg" style="margin:10px 12px">${Object.entries(PROFILES).map(([k, p], i) => `<button type="button" data-who="${k}" class="${(S.profile ? S.profile === k : i === 0) ? "on" : ""}">${esc(p.name)}</button>`).join("")}</div>`) + cloudFields(c), {
+    doneLabel: "Récupérer",
+    done: async () => {
+      const token = sheetVal("ctoken", sh).trim(), pass = sheetVal("cpass", sh), who = sh.querySelector("[data-who].on").dataset.who;
+      try {
+        toast("Lecture de la copie…");
+        const p = await Cloud.pull(who, token, pass);
+        Cloud.setConfig({ ...(Cloud.config() || {}), token, pass });
+        if (p.theme) { try { localStorage.setItem("carnet-theme", p.theme); } catch {} applyTheme(); }
+        S = migrate(Store.upgrade(p.state)); await Store.save(S, true); closeAll(); render(); toast("Tout est revenu");
+      } catch (e) { toast(e.message); return false; }
+    },
+  });
+  sh.addEventListener("click", (e) => { const b = e.target.closest("[data-who]"); if (!b) return; sh.querySelectorAll("[data-who]").forEach((x) => x.classList.toggle("on", x === b)); });
+};
+Cloud.watch(() => S && S.profile, cloudPayload);
+Store.setOnSaved(() => Cloud.schedule());
 
 // ------------------------------------------------------------------ erreurs inattendues
 function showError(err) {
