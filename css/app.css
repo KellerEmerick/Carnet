@@ -307,7 +307,12 @@ body.discret .stat3 b { filter: blur(9px); transition: filter .2s; }
   box-shadow: var(--rim-card); transition: transform .45s var(--spring), width .3s var(--spring), background .2s; }
 .tabbar .tabs.drag .pill { transition: transform .08s linear, width .2s; background: color-mix(in srgb, var(--accent) 16%, var(--fill));
   box-shadow: var(--rim-card), 0 6px 18px rgba(0,0,0,.18); }
-.tabbar .tabs.drag .pill { scale: 1.08; }
+/* onglets toujours de la même largeur, même avec un long nom (« Patrimoine ») */
+.tabbar .tabs button { flex: 1 1 0; min-width: 0; padding: 0; letter-spacing: -.25px; }
+.tabbar .tabs { padding: 4px 3px; }
+.tabbar .tabs button .sm { display: none; }
+@media (max-width: 374px) { .tabbar .tabs button .lg { display: none; } .tabbar .tabs button .sm { display: block; } }
+.tabbar .tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabbar .tabs button.hover { color: var(--accent); }
 /* comme une vraie app : pas de sélection de texte ni de menu « copier » en maintenant le doigt (sauf dans les champs) */
 html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.20";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.21";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -490,7 +490,7 @@ function pageReimb() {
 // ------------------------------------------------------------------ rendu
 const SCREENS = { home: screenHome, ops: screenOps, stats: screenStats, joint: screenJoint, patrimoine: screenPatrimoine };
 const PAGES = { settings: pageSettings, cats: pageCats, goals: pageGoals, primes: pagePrimes, bilans: pageBilans, reimb: pageReimb };
-const TABS = { home: ["Résumé", "home"], ops: ["Opérations", "list"], stats: ["Stats", "pie"], joint: ["Joint", "cart"], patrimoine: ["Patrimoine", "bank"] };
+const TABS = { home: ["Résumé", "home"], ops: ["Opérations", "list", "Opés"], stats: ["Stats", "pie"], joint: ["Joint", "cart"], patrimoine: ["Patrimoine", "bank", "Avoirs"] };
 const tabs = () => ["home", "ops", "stats", "joint", ...(S.features.patrimoine ? ["patrimoine"] : [])];
 
 function render() {
@@ -504,7 +504,7 @@ function render() {
   app.innerHTML = ui.page ? PAGES[ui.page]() : SCREENS[ui.tab]();
   let tb = document.querySelector(".tabbar");
   if (!tb) { tb = document.createElement("nav"); tb.className = "tabbar"; tb.setAttribute("aria-label", "Onglets"); document.body.appendChild(tb); }
-  tb.innerHTML = `<div class="tabs"><span class="pill"></span>${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${!ui.page && ui.tab === k ? "on" : ""}" aria-current="${!ui.page && ui.tab === k ? "page" : "false"}">${icon(TABS[k][1], 24, 1.8)}<span>${TABS[k][0]}</span></button>`).join("")}</div>
+  tb.innerHTML = `<div class="tabs"><span class="pill"></span>${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${!ui.page && ui.tab === k ? "on" : ""}" aria-current="${!ui.page && ui.tab === k ? "page" : "false"}">${icon(TABS[k][1], 24, 1.8)}<span class="lg">${TABS[k][0]}</span><span class="sm">${TABS[k][2] || TABS[k][0]}</span></button>`).join("")}</div>
     <button class="fab" data-a="addExpense" aria-label="Ajouter une dépense">${icon("plus", 26, 2.4)}</button>`;
   placePill(tb);
   if (lockY != null) { if (!ui.keepScroll) lockY = 0; } else window.scrollTo(0, ui.keepScroll ? y : 0);
@@ -516,7 +516,7 @@ function placePill(tb, x = null) {
   const bar = tb.querySelector(".tabs"), pill = bar.querySelector(".pill");
   const btns = [...bar.querySelectorAll("button")];
   const on = btns.find((b) => b.classList.contains("on"));
-  const w = btns[0].offsetWidth;
+  const w = (on || btns[0]).offsetWidth;
   pill.style.width = w + "px";
   if (x == null) {
     if (!on) { pill.style.opacity = 0; return; }
