@@ -2,6 +2,7 @@
 // pdf.js (Mozilla) extrait le texte avec sa position ; on reconstruit les lignes et les colonnes Débit / Crédit.
 import { norm } from "./util.js";
 import { parseAmount } from "./parse.js";
+import { maskCell } from "./importer.js";
 
 export const isPdf = (buf) => { const b = new Uint8Array(buf.slice(0, 5)); return b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46; };
 
@@ -69,6 +70,21 @@ function toLines(items) {
     l.text = l.toks.map((t) => t.s).join(" ");
   }
   return lines.sort((a, b) => b.y - a.y);
+}
+
+/** Structure du PDF, sans données personnelles : mots masqués (sauf mots du relevé), chiffres → 9, position x des morceaux. */
+function pdfDiag(allLines, sections, fileName) {
+  const out = [`PDF « ${String(fileName).replace(/[0-9a-f-]{20,}/gi, "…").slice(-40)} » : ${allLines.length} page(s)`];
+  let n = 0;
+  allLines.forEach((lines, p) => {
+    out.push(`— page ${p + 1} (${lines.length} lignes)`);
+    for (const l of lines) {
+      if (++n > 260) return;
+      out.push(l.toks.map((t) => `${maskCell(t.s)}@${Math.round(t.x)}`).join("  "));
+    }
+  });
+  for (const s of sections) out.push(`→ section « ${maskCell(s.title)} » n°${s.ident ? s.ident.length + " chiffres" : "?"} : ${s.tx.length} opérations, ${s.balances.length} soldes ${JSON.stringify(s.balances.map((b) => b.date))}`);
+  return out.join("\n");
 }
 
 export function analysePdf(pages, fileName = "") {
@@ -152,10 +168,11 @@ export function analysePdf(pages, fileName = "") {
   }
   const out = sections.filter((s) => s.tx.length || s.balances.length).map((s) => {
     const bal = s.balances.sort((a, b) => (a.date < b.date ? -1 : 1)).pop() || s.lastBal || null;
-    const isSav = /LIVRET|LDD|LEP|PEL|CEL|EPARGNE/.test(s.title);
+    const isSav = /LIVRET|LDD|LEP|\bPEL\b|\bCEL\b|EPARGNE/.test(s.title.replace(/CAISSE D.?EPARGNE/g, ""));
     return { bank, ident: s.ident || (fileName.match(/\b(\d{11})\b/) || [])[1] || "", type: isSav ? "livret" : "courant",
-      tx: s.tx.map(({ d, l, a, bankCat }) => ({ d, l, a, bankCat })), balance: bal, skipped: 0, sheet: "PDF" };
+      tx: s.tx.map(({ d, l, a, bankCat }) => ({ d, l, a, bankCat })), balance: bal, skipped: 0, sheet: "PDF", kind: s.title.replace(/[^A-Z ]/g, "").replace(/\s+/g, " ").trim().slice(0, 40) };
   });
-  if (!out.some((r) => r.tx.length)) throw new Error("Aucune opération trouvée dans ce PDF. Envoie-le à Claude pour qu’il adapte la lecture.");
+  out.diag = pdfDiag(allLines, sections, fileName);
+  if (!out.some((r) => r.tx.length)) { const e = new Error("Aucune opération trouvée dans ce PDF."); e.diag = out.diag; throw e; }
   return out;
 }

@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.19 | 10 déc. 2026 | Import : les relevés d’un même compte (un PDF par mois…) sont réunis en une seule carte, doublons retirés, solde le plus récent ; un livret n’est plus confondu avec « Caisse d’Épargne » ; diagnostic anonyme aussi pour les PDF |
 | 0.18 | 10 déc. 2026 | 13 nouvelles catégories (Change de devise — compté ni en dépense ni en revenu —, Voyages, Loisirs, Maison, Entretien voiture, Beauté, Cadeaux, Enfants, Animaux, Études, Jeux et paris, Dons, Frais bancaires) avec leurs mots-clés, opérations « Non classé » rangées automatiquement ; 12 couleurs et ~40 icônes de plus |
 | 0.17 | 10 déc. 2026 | Les messages s’affichent en bas (ils ne cachent plus les boutons Créer/Fermer) ; une nouvelle version arrivée pendant qu’une fiche est ouverte s’installe toute seule à sa fermeture |
 | 0.16 | 10 déc. 2026 | Revolut : les morceaux d’un même relevé (périodes, années) sont réunis en un seul compte, solde pris sur la dernière ligne remplie, nombre de lignes non lues affiché, bouton « Copier le diagnostic » (structure du fichier sans tes montants ni libellés) |

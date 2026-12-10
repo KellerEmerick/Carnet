@@ -5,7 +5,7 @@ import {
 } from "./util.js";
 import { PROFILES, ACCOUNT_TYPES, defaultCategories, NEW_CATS_017, ruleKw } from "./defaults.js";
 import { readBankFile, parseAmount } from "./parse.js";
-import { analyse, diagnose } from "./importer.js";
+import { analyse, diagnose, mergeParts } from "./importer.js";
 import * as M from "./model.js";
 import * as Store from "./store.js";
 import { parseApplePay, searchSymbol, fetchPrice } from "./extras.js";
@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.18";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.19";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -703,7 +703,12 @@ const A = {
     for (const f of files) {
       try {
         const buf = await f.arrayBuffer();
-        if (isPdf(buf)) { for (const r of await readPdf(buf, f.name)) found.push({ file: f.name, res: r }); continue; }
+        if (isPdf(buf)) {
+          let res; try { res = await readPdf(buf, f.name); } catch (e) { if (e && e.diag) ui.diag.push(e.diag); throw e; }
+          ui.diag.push(res.diag);
+          for (const r of res) found.push({ file: f.name, res: r });
+          continue;
+        }
         const sheets = await readBankFile(buf, f.name);
         let res = [];
         try { res = analyse(sheets, f.name); } catch (e) { ui.diag.push(diagnose(sheets, f.name)); throw e; }
@@ -713,7 +718,7 @@ const A = {
       catch (e) { errors.push(f.name + " : " + ((e && e.message) || String(e))); }
     }
     if (!found.length) { openSheet("Import impossible", section("", errors.map((e) => `<div class="row" style="user-select:text;-webkit-user-select:text">${esc(e)}</div>`).join(""), { foot: `Fais une capture de cet écran et envoie-la à Claude. · ${APP_NAME} ${VERSION}` }) + (ui.diag.length ? `<div class="section"><button class="btn tinted" data-a="copyDiag">Copier le diagnostic pour Claude</button></div>` : "")); return; }
-    importSheet(found, errors);
+    importSheet(groupFound(found), errors);
   },
   tx: (d) => txSheet(S.tx.find((t) => t.id === d.id)),
   addExpense: () => expenseSheet(),
@@ -796,6 +801,15 @@ function savingsName(res) {
   }
   return "Livret" + (res.bank ? " " + res.bank : "");
 }
+/** Plusieurs relevés du même compte (un PDF par mois…) → une seule carte à importer. */
+function groupFound(found) {
+  const sig = (r) => r.ident ? `${r.bank}|${r.ident}` : `${r.bank}|${r.type}|${norm(r.kind ?? r.sheet ?? "").replace(/[^A-Z]/g, "").slice(0, 30)}`;
+  const g = new Map();
+  for (const f of found) { const k = sig(f.res); if (!g.has(k)) g.set(k, []); g.get(k).push(f); }
+  return [...g.values()].map((list) => list.length === 1 ? list[0]
+    : { file: `${list.length} relevés`, files: list.length, res: { ...mergeParts(list.map((f) => f.res)), sheet: list[0].res.sheet } });
+}
+
 function importSheet(found, errors) {
   const accOpts = (sel) => S.accounts.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("") + `<option value="new" ${sel === "new" ? "selected" : ""}>Nouveau compte…</option>`;
   const items = found.map((f) => { const m = M.matchAccount(S, f.res); return { ...f, acc: m ? m.id : "new", name: f.res.type === "livret" ? savingsName(f.res) : f.res.bank || f.file.replace(/\.[^.]+$/, ""), type: f.res.type }; });
@@ -812,7 +826,7 @@ function importSheet(found, errors) {
   }).join("") + (errors.length ? section("Fichiers non lus", errors.map((e) => `<div class="row s">${esc(e)}</div>`).join("")) : "")
     + (ui.diag.length ? `<div class="section"><button class="btn tinted" data-a="copyDiag">Il manque des opérations ? Copier le diagnostic pour Claude</button></div>` : "")
     + `<p class="foot" style="margin-bottom:16px">Comptes déjà vus reconnus tout seuls. Doublons ignorés. Les virements entre tes comptes ne comptent pas comme des dépenses.</p>`;
-  const sh = openSheet(plural(items.length, "relevé", "relevés"), body, {
+  const sh = openSheet(items.length === 1 ? "1 compte" : `${items.length} comptes`, body, {
     doneLabel: "Importer",
     done: () => {
       let added = 0, repl = 0; const before = S.reimb.filter((r) => r.done).length;

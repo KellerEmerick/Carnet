@@ -155,7 +155,7 @@ export function analyse(sheets, fileName = "") {
   return results;
 }
 
-function mergeParts(list) {
+export function mergeParts(list) {
   const key = (t) => `${t.d}|${t.a}|${t.l}`;
   const best = new Map(); // même opération présente dans 2 morceaux : on la garde une fois
   for (const r of list) {
@@ -242,8 +242,8 @@ function latestBalance(rows, h, mp) {
 }
 
 // ================================================================ diagnostic (sans données personnelles)
-const KEEP_WORD = /^(janv|fevr|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|eur|usd|gbp|completed|pending|reverted|declined|termine|en|attente|card|payment|transfer|topup|exchange|cb|vir|prlv|carte|virement|paiement|recharge|current|savings|courant|epargne|releve|transactions?|compte|personnel|coffre|du|au|de|des|solde|ouverture|cloture|recapitulatif|sortants?|entrants?|commission|frais)\.?$/i;
-function maskCell(c) {
+const KEEP_WORD = /^(janv|fevr|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|eur|usd|gbp|completed|pending|reverted|declined|termine|en|attente|card|payment|transfer|topup|exchange|cb|vir|prlv|carte|virement|paiement|recharge|current|savings|courant|epargne|releve|transactions?|compte|personnel|coffre|du|au|de|des|solde|ouverture|cloture|recapitulatif|sortants?|entrants?|commission|frais|date|debit|credit|valeur|operations?|libelle|total|nouveau|ancien|precedent|carte|differe|livret|ldds|lep|pel|depots?|cheques?|n|no|iban|bic|page|euros?|prelevement|prlv|sepa|retrait|dab|cotisation|crediteur|debiteur|periode|detail|mouvements|situation|encours|pret|immobilier|assurance|vie|joint|caisse|a|le|la|les|par|sur|vos|votre|interets|remise|cheque|achat|facture|d|l)\.?$/i;
+export function maskCell(c) {
   if (c == null || c === "") return "";
   const s = String(c);
   return s.replace(/\p{L}+\.?/gu, (w) => (KEEP_WORD.test(w.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) ? w : w[0] === w[0].toUpperCase() ? "Xx" : "xx"))
