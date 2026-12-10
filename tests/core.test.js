@@ -263,3 +263,16 @@ test("Revolut relevé complet : devises réunies, joint et Pockets à part", asy
   assert.equal(M.categorize(S, "Sur la Pocket EUR Vacances depuis EUR", -40, "Autres"), "epargne");
   assert.equal(M.categorize(S, "To Emerick Martin", -100, "Autres"), "interne");
 });
+
+test("catégories Virements et Wero", () => {
+  const S = emptyState(); S.profile = "emerick";
+  assert.equal(M.categorize(S, "VIR INST NICOLAS R", -50), "virements");
+  assert.equal(M.categorize(S, "Virement à : JEAN DUPONT", -20), "virements");
+  assert.equal(M.categorize(S, "Virement de : JEAN DUPONT", 20), "virements");
+  assert.equal(M.categorize(S, "VIR INST WERO JEAN D", -15), "wero");
+  assert.equal(M.categorize(S, "WERO MARIE", 12), "wero");
+  assert.equal(M.categorize(S, "VIR INST Emerick Martin", 800), "interne");
+  assert.equal(M.categorize(S, "VIR SEPA ACME SALAIRE NOV", 2000), "revenus");
+  assert.equal(M.categorize(S, "VIR SEPA CAF DES ALPES", 200), "aides");
+  assert.equal(M.categorize(S, "OUVERTURE VIR INTERNE", 100), "interne");
+});

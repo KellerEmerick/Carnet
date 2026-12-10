@@ -22,6 +22,7 @@ const CATS = [
   ["education", "Études et formation", "#1E4E8C", "grad"], ["jeux", "Jeux et paris", "#4E7A5E", "dice"],
   ["dons", "Dons", "#E5487F", "handheart"],
   ["assurances", "Assurances", "#5E7387", "shield"], ["impots", "Impôts", "#7C7C84", "doc"], ["retraits", "Retraits", "#B07A45", "cash"],
+  ["virements", "Virements", "#64C8F5", "swap"], ["wero", "Wero", "#FFCC00", "phone"],
   ["frais", "Frais bancaires", "#8E7F6F", "bank"], ["change", "Change de devise", "#5AC8C0", "currency"],
   ["versjoint", "Versement compte joint", "#00A89D", "swap"], ["credit", "Crédit immo", "#34407A", "key"],
   ["epargne", "Épargne", "#0A7AFF", "coins"], ["dd", "Total carte différée", "#9A8F80", "card"],
@@ -74,6 +75,8 @@ const R = {
     "HELLOASSO", "TELETHON"],
   frais: ["FRAIS", "COMMISSION", "COTISATION CARTE", "COTIS CARTE", "COTISATION", "AGIOS", "INTERETS DEBITEURS", "OFFRE GROUPEE",
     "FORFAIT COMPTE", "PLAN FEE", "FEE", "TENUE DE COMPTE"],
+  wero: ["WERO", "PAYLIB"],
+  virements: ["VIR INST", "VIR SEPA", "VIREMENT SEPA", "VIREMENT INSTANTANE", "VIREMENT A", "VIREMENT DE", "VIREMENT POUR", "VIREMENT EMIS", "VIREMENT RECU", "VIR RECU", "VIR EMIS", "VIRT"],
   aides: ["CAF", "C.A.F", "ALLOCATION", "ALLOCATIONS FAMILIALES", "PRIME ACTIVITE", "FRANCE TRAVAIL", "POLE EMPLOI", "APL", "MSA"],
 };
 
@@ -87,12 +90,12 @@ export const ruleKw = R;
 export const MOVE_RULES = [
   ["SUR LA POCKET", "epargne"], ["RETRAIT DEPUIS UNE POCKET", "epargne"], ["DEPUIS LA POCKET", "epargne"], ["SAVINGS VAULT", "epargne"],
   ["FROM FLEXIBLE ACCOUNT", "epargne"], ["VERS LE COMPTE D'INVESTISSEMENT", "epargne"], ["DU COMPTE D'INVESTISSEMENT", "epargne"],
-  ["REVOLUT DIGITAL ASSETS", "epargne"], ["RECHARGE SUR APPLE PAY", "interne"], ["RECHARGE VIA", "interne"], ["CB REVOLUT", "interne"], ["FLEXIBLE CASH FUNDS", "epargne"], ["COINBASE", "epargne"],
+  ["REVOLUT DIGITAL ASSETS", "epargne"], ["RECHARGE SUR APPLE PAY", "interne"], ["RECHARGE VIA", "interne"], ["CB REVOLUT", "interne"], ["VIREMENT INTERNE", "interne"], ["VIR INTERNE", "interne"], ["FLEXIBLE CASH FUNDS", "epargne"], ["COINBASE", "epargne"],
 ];
 export function defaultRules() {
-  const order = ["change", "voyages", "loisirs", "maison", "voiture", "beaute", "cadeaux", "enfants", "animaux", "education", "jeux", "dons",
+  const order = ["wero", "change", "voyages", "loisirs", "maison", "voiture", "beaute", "cadeaux", "enfants", "animaux", "education", "jeux", "dons",
     "sorties", "courses", "logement", "energie", "transport", "abonnements", "sante", "shopping",
-    "assurances", "impots", "retraits", "versjoint", "credit", "epargne", "aides", "revenus", "frais"];
+    "assurances", "impots", "retraits", "versjoint", "credit", "epargne", "aides", "revenus", "frais", "virements"];
   const rules = MOVE_RULES.map(([kw, cat]) => ({ kw, cat }));
   for (const k of SPORT_KW) rules.push({ kw: k, cat: "sport" });
   for (const k of SAV_KW) rules.push({ kw: k, cat: "epargne" });

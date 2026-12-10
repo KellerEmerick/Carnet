@@ -18,10 +18,10 @@ function compiled(state) {
 }
 export function categorize(state, label, amount, bankCat = "") {
   const L = norm(label), ids = new Set(state.categories.map((c) => c.id));
-  for (const [rx, c] of compiled(state)) if (ids.has(c) && rx.test(L)) return c;
   // virement vers / depuis un de mes autres comptes (« To Prénom Nom », « Paiement envoyé par M PRENOM NOM »)
   const me = state.profile && PROFILES[state.profile] && norm(PROFILES[state.profile].name);
   if (me && ids.has("interne") && new RegExp(`^(TO|FROM|VIR(EMENT)?( INST| SEPA)?( DE| A)?\\s*:?|PAIEMENT ENVOYE PAR)\\s+(M\\.?|MR|MONSIEUR|MME|MADAME)?\\s*${me}\\b`).test(L)) return "interne";
+  for (const [rx, c] of compiled(state)) if (ids.has(c) && rx.test(L)) return c;
   const g = bankCat && bankCategory(bankCat);
   if (g && ids.has(g)) return g;
   return amount > 0 ? "revenus" : "autre";

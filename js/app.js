@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.21";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.22";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1380,6 +1380,19 @@ function migrate(s) {
       else if (t.c === "autre" || t.c === "revenus") t.c = M.categorize(s, t.l, t.a);
     }
     s.mig020 = 1;
+  }
+  if (!s.mig021) {
+    // 0.22 : catégories Virements et Wero
+    const have = new Set(s.rules.map((r) => r.kw));
+    const nr = (c) => ruleKw[c].filter((k) => !have.has(k)).map((kw) => ({ kw, cat: c }));
+    s.rules = [...nr("wero"), ...MOVE_RULES.filter(([kw]) => !have.has(kw)).map(([kw, cat]) => ({ kw, cat })), ...s.rules, ...nr("virements")];
+    const ids = new Set(s.categories.map((c) => c.id));
+    for (const t of s.tx || []) {
+      if (t.m || !["autre", "revenus"].includes(t.c)) continue;
+      const c = M.categorize(s, t.l, t.a);
+      if (ids.has(c) && ["wero", "virements", "interne"].includes(c)) t.c = c;
+    }
+    s.mig021 = 1;
   }
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
   return s;
