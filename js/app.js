@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.41";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.42";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -518,7 +518,7 @@ function pagePrimes() {
   h += `<div class="stat3"><div><b>${eur0(st.yearNet)}</b><span>net en ${todayStr().slice(0, 4)}</span></div><div><b>${eur0(st.yearBrut)}</b><span>brut en ${todayStr().slice(0, 4)}</span></div><div><b>${st.list.length}</b><span>mois saisis</span></div></div>`;
   if (st.list.length > 1) h += `<div class="hc" style="--c:${GREEN}">${bars([...st.list].slice(0, 12).reverse().map((p, i, a) => ({ l: MONTHS_S[+p.month.slice(5, 7) - 1], v: p.net, on: i === a.length - 1, w: 16 })), GREEN, 80)}</div>`;
   h += st.list.length ? section("Mois par mois", st.list.map((p) => `<button class="row" data-a="prime" data-id="${p.id}"><div class="main"><div class="t">${monthLabel(p.month)}</div><div class="s num">${eur(p.brut)} brut${p.paid ? ` · reçue en ${monthLabel(p.paid).split(" ")[0].toLowerCase()}` : ""}</div></div><div class="v pos">${eur(p.net)}</div>${chev}</button>`).join(""),
-    { foot: "Les primes sont déjà comprises dans ta paie : elles ne sont pas comptées une deuxième fois dans le budget." })
+    { foot: isSimple() ? "Ton salaire est saisi sans les primes : chaque prime s’ajoute en plus, dans Mon mois du mois où tu la reçois." : "Les primes sont déjà comprises dans ta paie : elles ne sont pas comptées une deuxième fois dans le budget." })
     : `<div class="section"><button class="btn" data-a="prime">Ajouter la prime du mois</button></div>`;
   return h;
 }
@@ -1628,12 +1628,12 @@ function salarySheet() {
   const brut0 = r.salaryOverride ? o.salaryBrut : sp.salaryBrut;
   const isBrut = brut0 != null;
   const sh = openSheet("Salaire", amountField(String(isBrut ? brut0 : r.salary || "").replace(".", ","))
-    + section("", `<label class="row"><div class="main"><div class="t">C’est le brut</div><div class="s">Le net se calcule tout seul</div></div><span class="switch"><input type="checkbox" name="brut" ${isBrut ? "checked" : ""}><i></i></span></label>
+    + section("", `<label class="row"><div class="main"><div class="t">C’est le brut</div><div class="s">Sans les primes · le net se calcule tout seul</div></div><span class="switch"><input type="checkbox" name="brut" ${isBrut ? "checked" : ""}><i></i></span></label>
       <div class="bx"><div class="row"><div class="main"><div class="t">Net</div></div><div class="v pos net">—</div></div>
       <div class="field"><label>Cotisations</label><input name="cotis" inputmode="decimal" value="${String(rt.cotis).replace(".", ",")}"><span class="muted">%</span></div>
       <div class="field"><label>Impôt à la source</label><input name="pas" inputmode="decimal" value="${String(rt.pas).replace(".", ",")}"><span class="muted">%</span></div></div>
       <label class="row"><div class="main"><div class="t">Tous les mois</div><div class="s">Ton salaire fixe</div></div><span class="switch"><input type="checkbox" name="all" ${!r.salaryOverride ? "checked" : ""}><i></i></span></label>`,
-    { foot: "Cotisations : environ 22 % pour un salarié du privé, 25 % pour un cadre. Impôt à la source : le taux sur ta fiche de paie. Les taux servent aussi pour les primes." }), {
+    { foot: "Salaire sans les primes : elles s’ajoutent en plus, sur leur propre ligne. Cotisations : environ 22 % pour un salarié du privé, 25 % pour un cadre. Impôt à la source : le taux sur ta fiche de paie. Les taux servent aussi pour les primes." }), {
     done: () => {
       const v = Math.abs(num(sheetVal("a", sh))), brut = sh.querySelector('[name="brut"]').checked;
       if (brut) S.primeRates = { cotis: num(sheetVal("cotis", sh)), pas: num(sheetVal("pas", sh)) };

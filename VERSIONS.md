@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.42 | 10 déc. 2026 | Mode simple : textes clarifiés, le salaire est hors primes et les primes s’ajoutent en plus |
 | 0.41 | 10 déc. 2026 | Salaire en brut avec le net calculé (au départ et dans Mon mois), mêmes taux que les primes |
 | 0.40 | 10 déc. 2026 | « Prime d’octobre », « Prime d’avril » : élision devant voyelle |
 | 0.39 | 10 déc. 2026 | Prime payée le mois d’après : en décembre, « Prime de novembre » ; Mes primes rangées par mois gagné, avec le mois de paiement |
