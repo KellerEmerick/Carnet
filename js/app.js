@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.54";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.55";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -531,7 +531,7 @@ function render() {
   let tb = document.querySelector(".tabbar");
   if (!tb) { tb = document.createElement("nav"); tb.className = "tabbar"; tb.setAttribute("aria-label", "Onglets"); document.body.appendChild(tb); }
   tb.innerHTML = `<div class="tabs"><span class="pill"></span>${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${!ui.page && ui.tab === k ? "on" : ""}" aria-current="${!ui.page && ui.tab === k ? "page" : "false"}">${icon(tabLabel(k)[1], 24, 1.8)}<span class="lg">${tabLabel(k)[0]}</span><span class="sm">${tabLabel(k)[2] || tabLabel(k)[0]}</span></button>`).join("")}</div>
-    ${isSimple() ? (ui.tab === "smois" && !ui.page ? `<button class="fab" data-a="sLine" data-k="exp" aria-label="Ajouter une dépense prévue">${icon("plus", 26, 2.4)}</button>` : "") : `<button class="fab" data-a="addExpense" aria-label="Ajouter une dépense">${icon("plus", 26, 2.4)}</button>`}`;
+    ${isSimple() ? "" : `<button class="fab" data-a="addExpense" aria-label="Ajouter une dépense">${icon("plus", 26, 2.4)}</button>`}`;
   placePill(tb);
   if (lockY != null) { if (!ui.keepScroll) lockY = 0; } else window.scrollTo(0, ui.keepScroll ? y : 0);
   ui.keepScroll = false;
@@ -1569,7 +1569,7 @@ function screenSMois() {
   const per = Math.max(0, r.left) / daysIn(m);
   h += `<div class="sum"><div class="lbl">Il te reste pour vivre</div><div class="big ${r.left < 0 ? "bad" : ""}">${eur0(r.left)}</div>
     <div class="per">sur <b class="num">${eur0(r.income)}</b> de rentrées ce mois-ci</div></div>`;
-  h += `<div class="section"><button class="btn big-add" data-a="sLine" data-k="exp">${icon("plus", 22, 2.6)} Ajouter une dépense prévue</button>${r.exp.length ? `<p class="foot" style="text-align:center">${plural(r.exp.length, "dépense prévue", "dépenses prévues")} ce mois-ci · ${eur0(r.expOther)}</p>` : ""}</div>`;
+  h += `<div class="section"><button class="btn big-add" data-a="sLine" data-k="exp">${icon("plus", 22, 2.6)} Ajouter une dépense prévue</button></div>`;
   // barre : où part la paie
   if (r.income > 0) {
     const seg = [[r.charges, "#5E6AD2", "Charges"], [r.save, BLUE, "Épargne"], [r.expOther, ORANGE, "Prévu"], [Math.max(0, r.left), GREEN, "Pour vivre"]].filter((x) => x[0] > 0);
@@ -1588,11 +1588,13 @@ function screenSMois() {
     + r.inc.map((x) => `<button class="row" data-a="sLine" data-k="inc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v pos">${eur(x.a)}</div>${chev}</button>`).join("")
     + `<button class="row" data-a="sLine" data-k="inc"><div class="main" style="color:var(--accent)">Ajouter une rentrée</div></button>`,
   { action: `<span class="muted num" style="font-size:15px">${eur0(r.income)}</span>` });
-  h += section("Sorties", `<button class="row" data-a="tab" data-k="charges"><div class="main"><div class="t">Charges fixes</div><div class="s">${plural(M.simpleState(S).charges.length, "charge")}</div></div><div class="v">${eur(r.charges)}</div>${chev}</button>`
-    + row("save", "Épargne", "ce que tu mets de côté", r.save)
-    + r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div><div class="s">prévue ce mois-ci</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join("")
-    + `<button class="row" data-a="sLine" data-k="exp"><div class="main" style="color:var(--accent)">Prévoir une dépense</div></button>`,
-  { action: `<span class="muted num" style="font-size:15px">${eur0(r.charges + r.save + r.expOther)}</span>`, foot: "Courses, sorties, garage, cadeau… prévois ce que tu comptes dépenser ce mois-ci, ou ajoute-le après coup : le reste se recalcule." });
+  // sorties fixes en haut (les mêmes chaque mois), puis les dépenses prévues de ce mois
+  h += section("Fixe chaque mois", `<button class="row" data-a="tab" data-k="charges"><div class="main"><div class="t">Charges fixes</div><div class="s">🔒 ${plural(M.simpleState(S).charges.length, "charge")}</div></div><div class="v">${eur(r.charges)}</div>${chev}</button>`
+    + row("save", "Épargne", "🔒 mise de côté chaque mois", r.save),
+  { action: `<span class="muted num" style="font-size:15px">${eur0(r.charges + r.save)}</span>` });
+  h += section("Prévu ce mois-ci", r.exp.length ? r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join("")
+    : `<div class="row muted">Rien de prévu pour l’instant</div>`,
+  { action: r.exp.length ? `<span class="muted num" style="font-size:15px">${eur0(r.expOther)}</span>` : "", foot: "Courses, sorties, garage, cadeau… ajoute-les avec le gros bouton bleu : le reste se recalcule." });
   h += rent;
   return h;
 }
