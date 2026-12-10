@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.63";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.64";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -337,21 +337,59 @@ function screenJoint() {
   const month = ui.jMonth || todayStr().slice(0, 7);
   const j = M.jointMonth(S, month);
   let h = titlebar("Compte joint", { acts: avatarBtn() });
+  const addBtns = `<div class="section" style="display:flex;gap:10px"><button class="btn tinted" style="flex:1" data-a="jointAdd" data-k="out">${icon("minus", 18, 2.6)} Dépense</button>
+    <button class="btn tinted" style="flex:1" data-a="jointAdd" data-k="in">${icon("plus", 18, 2.6)} Entrée</button></div>`;
   if (!j.accs.length) {
-    return h + `<div class="empty"><span class="ic" style="--c:#2DB24F">${icon("cart")}</span><h3>Pas encore de compte joint</h3><p>Importe le relevé du compte joint : à l’import, choisis le type « Compte joint ».</p></div>
-      <div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer un relevé</button></div>`;
+    return h + `<div class="empty"><span class="ic" style="--c:#2DB24F">${icon("cart")}</span><h3>Pas encore de compte joint</h3><p>Ajoute vos dépenses et vos versements à la main, ou importe le relevé du compte joint (type « Compte joint »).</p></div>
+      ${addBtns}<div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer un relevé</button></div>`;
   }
   h += `<div class="stepper"><button class="iconbtn" data-a="jMonth" data-k="-1" aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button><div class="ttl">${monthLabel(month)}</div>
     <button class="iconbtn" data-a="jMonth" data-k="1" aria-label="Mois suivant" ${month >= todayStr().slice(0, 7) ? "disabled style='opacity:.3'" : ""}>${icon("chev", 18, 2.6)}</button></div>`;
   const r = j.budget ? j.spent / j.budget : 0;
   h += `<div class="sum"><div class="lbl">Reste pour les courses</div><div class="big ${j.left < 0 ? "bad" : ""}">${eur0(j.left)}</div>
     <div class="per num">${eur0(j.spent)} dépensés sur <b>${eur0(j.budget)}</b></div><div style="margin-top:12px">${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#2DB24F")}</div></div>`;
+  h += addBtns;
   const outs = j.tx.filter((t) => t.a < 0);
-  h += outs.length ? section("Courses du mois", outs.map(txRow).join("")) : `<div class="empty"><p>Aucune dépense ce mois-ci.</p></div>`;
+  h += outs.length ? section("Courses du mois", outs.map(jointRow).join("")) : `<div class="empty"><p>Aucune dépense ce mois-ci.</p></div>`;
   const ins = j.tx.filter((t) => t.a > 0);
-  h += hcard("#2DB24F", "in", "Versements du mois", eur0(j.inn), ins.length ? ins.map((t) => { const who = firstName(t.l); return `<div class="mini"><span class="ic sm round" style="--c:${/ANAIS/.test(norm(who)) ? "#E5487F" : BLUE}">${esc((who[0] || "?").toUpperCase())}</span><span class="n">${esc(who)} <span>· ${shortDay(t.d)}</span></span><span class="a pos">${signedEur(t.a)}</span></div>`; }).join("") : `<div class="s">Aucun versement ce mois-ci.</div>`);
+  h += hcard("#2DB24F", "in", "Versements du mois", eur0(j.inn), ins.length ? ins.map((t) => { const who = t.who ? PROFILES[t.who].name : firstName(t.l); return `<div class="mini" ${t.src === "main" ? `data-a="jointEdit" data-id="${t.id}" role="button" tabindex="0"` : ""}><span class="ic sm round" style="--c:${/ANAIS/.test(norm(who)) ? "#E5487F" : BLUE}">${esc((who[0] || "?").toUpperCase())}</span><span class="n">${esc(who)} <span>· ${shortDay(t.d)}</span></span><span class="a pos">${signedEur(t.a)}</span></div>`; }).join("") : `<div class="s">Aucun versement ce mois-ci.</div>`);
   h += `<p class="foot" style="margin-bottom:24px">Bientôt : quand l’un de vous importe le relevé du joint, l’app de l’autre se mettra à jour toute seule.</p>`;
   return h;
+}
+
+/** Ligne du joint : qui a payé (si saisi à la main). */
+function jointRow(t) {
+  if (t.src !== "main") return txRow(t);
+  const c = cat(t.c), who = t.who && PROFILES[t.who] ? PROFILES[t.who].name : "";
+  return `<button class="row ind" data-a="jointEdit" data-id="${t.id}">${ic(c)}<div class="main"><div class="t">${esc(t.l)}</div><div class="s">${who ? esc(who) + " · " : ""}${esc(c.name)} · ${shortDay(t.d)}</div></div>
+    <div class="v ${amountCls(t.a)}">${signedEur(t.a)}</div>${chev}</button>`;
+}
+const JOINT_CATS = ["courses", "sorties", "maison", "shopping", "sante", "voiture", "voyages", "autre"];
+/** Ajouter / changer une dépense ou une entrée du compte joint, et dire qui (l'un de vous deux). */
+function jointSheet(kind, t = null) {
+  const out = t ? t.a < 0 : kind === "out";
+  let who = (t && t.who) || S.profile || "emerick", c0 = (t && t.c) || "courses";
+  const cats = JOINT_CATS.filter((id) => S.categories.some((c) => c.id === id));
+  const sh = openSheet(t ? (out ? "Dépense du joint" : "Entrée du joint") : out ? "Nouvelle dépense" : "Nouvelle entrée", amountField(t ? String(Math.abs(t.a)).replace(".", ",") : "")
+    + section("", `<div class="field"><label>${out ? "Quoi" : "Libellé"}</label><input name="jl" value="${esc(t ? t.l : out ? "" : "Versement")}" placeholder="${out ? "Ex. Courses Carrefour" : "Versement"}"></div>
+      <div class="field"><label>Date</label><input name="jd" type="date" value="${t ? t.d : todayStr()}"></div>`)
+    + section(out ? "Payé par" : "Versé par", `<div class="seg" style="margin:0">${Object.entries(PROFILES).map(([k, p]) => `<button type="button" data-who="${k}" class="${k === who ? "on" : ""}">${esc(p.name)}</button>`).join("")}</div>`)
+    + (out ? section("Catégorie", `<div class="chips" style="display:flex;flex-wrap:wrap;gap:8px;padding:4px 2px">${cats.map((id) => `<button type="button" class="chip ${id === c0 ? "on" : ""}" data-cat="${id}">${esc(cat(id).name)}</button>`).join("")}</div>`) : "")
+    + (t ? `<div class="section"><button class="btn danger" data-a="jointDel" data-id="${t.id}">Supprimer</button></div>` : ""), {
+    done: () => {
+      const v = Math.abs(num(sheetVal("a", sh)));
+      if (!v) { toast("Indique un montant"); return false; }
+      let acc = S.accounts.find((a) => a.type === "joint" && !a.closed);
+      if (!acc) acc = M.createAccount(S, { name: "Compte joint", type: "joint" });
+      const x = t || { id: uid(), acc: acc.id, src: "main", m: true };
+      Object.assign(x, { d: sheetVal("jd", sh) || todayStr(), a: out ? -v : v, l: sheetVal("jl", sh) || (out ? "Dépense" : "Versement"), c: out ? c0 : "versjoint", who });
+      if (!t) S.tx.push(x);
+      ui.jMonth = x.d.slice(0, 7);
+      commit(t ? "Enregistré" : out ? "Dépense ajoutée" : "Entrée ajoutée");
+    },
+  });
+  sh.querySelectorAll("[data-who]").forEach((b) => b.addEventListener("click", () => { who = b.dataset.who; sh.querySelectorAll("[data-who]").forEach((x) => x.classList.toggle("on", x === b)); }));
+  sh.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => { c0 = b.dataset.cat; sh.querySelectorAll("[data-cat]").forEach((x) => x.classList.toggle("on", x === b)); }));
 }
 
 /** « Virement de : ANAÏS ALICE MARIE B… » → « Anaïs » : juste le prénom de qui a versé. */
@@ -1969,6 +2007,9 @@ A.charge = (d) => {
 A.chargeDel = (d) => { const sp = M.simpleState(S); sp.charges = sp.charges.filter((x) => x.id !== d.id); closeAll(); commit("Supprimée"); };
 A.redoSetup = () => { M.simpleState(S).setup = false; ui.setup = 1; ui.page = null; render(); };
 
+A.jointAdd = (d) => jointSheet(d.k);
+A.jointEdit = (d) => { const t = S.tx.find((x) => x.id === d.id); if (t) jointSheet(null, t); };
+A.jointDel = (d) => { S.tx = S.tx.filter((x) => x.id !== d.id); closeAll(); commit("Supprimé"); };
 // ------------------------------------------------------------------ erreurs inattendues
 function showError(err) {
   const msg = (err && (err.message || err.reason?.message || err.reason)) || String(err);
