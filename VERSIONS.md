@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.77 | 10 déc. 2026 | Logo sur fond noir uni |
 | 0.76 | 10 déc. 2026 | Logo au même pétrole que l’app ; nouveaux fichiers d’icône et nom « Carnet » sur l’écran d’accueil |
 | 0.75 | 10 déc. 2026 | Pétrole un peu plus vif |
 | 0.74 | 10 déc. 2026 | Couleurs un peu plus vives (mêmes tons) |

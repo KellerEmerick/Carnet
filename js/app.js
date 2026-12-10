@@ -20,8 +20,8 @@ function applyTheme() {
   const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
-const appFoot = () => `<div class="appfoot"><img src="icons/carnet-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.76";   // à augmenter à chaque mise à jour (et dans sw.js)
+const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
+export const VERSION = "0.77";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -98,7 +98,7 @@ function banner(color, ico, t, s, attrs) {
 // ------------------------------------------------------------------ bienvenue
 function screenWelcome(step = 1) {
   if (step === 1) {
-    return `<div class="welcome"><img class="logo" src="icons/carnet-192.png" alt="">
+    return `<div class="welcome"><img class="logo" src="icons/carnet2-192.png" alt="">
       <h1>${APP_NAME}</h1><p>Nos comptes à deux, simplement : ce qu’il nous reste chaque mois, notre épargne, notre prêt. Tout reste dans ce téléphone.</p>
       <div class="section"><div class="group">
         ${Object.entries(PROFILES).map(([k, p]) => `<button class="row" data-a="pickProfile" data-k="${k}"><div class="main"><div class="t">Je suis ${esc(p.name)}</div></div>${chev}</button>`).join("")}
