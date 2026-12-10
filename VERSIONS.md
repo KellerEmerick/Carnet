@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.12 | 10 déc. 2026 | Relevé Revolut « complet » (récapitulatif + infos + opérations + coffres) lu, opérations en attente ignorées, coffres importés comme épargne · plus de plantage « d.slice » quand un compte du PDF n’a qu’un solde |
 | 0.11 | 10 déc. 2026 | Import beaucoup plus tolérant (relevés Revolut « Sortants / Entrants », dates en lettres, fichiers UTF-16, colonnes devinées si l’en-tête est inconnu) · profil et données enregistrés tout de suite (plus de retour à zéro au rechargement) · mises à jour reçues automatiquement |
 | 0.10 | 10 déc. 2026 | Import plus solide sur iPhone (choix du fichier, PDF sur iPhone pas à jour) · messages d’erreur détaillés à envoyer en capture · « Lecture du fichier… » pendant l’import |
 | 0.9 | 10 déc. 2026 | Tirer vers le bas en haut de l’écran pour recharger l’app (et chercher une mise à jour) |

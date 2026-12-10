@@ -213,3 +213,13 @@ test("formats de fichiers tolérés : Revolut « Sortants/Entrants », dates en 
   const odd = analyse(await readBankFile(enc(`Relevé\nQuand;Quoi;Combien\n03/11/2026;Carrefour;-23,40\n04/11/2026;Boulangerie;-3,10\n`), "x.csv"), "x.csv")[0];
   assert.equal(odd.tx.length, 2);
 });
+
+test("relevé Revolut en plusieurs parties (récapitulatif, infos, opérations, en attente, coffre)", async () => {
+  const r = analyse(await readBankFile(fx("revolut-releve.csv"), "B32ED1FA.csv"), "B32ED1FA.csv");
+  assert.equal(r.length, 2);
+  assert.equal(r[0].bank, "Revolut");
+  assert.equal(r[0].type, "courant");
+  assert.deepEqual(r[0].tx.map((t) => t.a), [200, -23.4, -38]);   // l'opération « en attente » est ignorée
+  assert.equal(r[0].balance.bal, 238.6);
+  assert.equal(r[1].type, "livret");
+});

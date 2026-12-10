@@ -30,7 +30,7 @@ export const bankCategory = (src) => GUESS[norm(src)] || "";
 /** Trouve la ligne d'en-tête : celle qui contient le plus de mots attendus (au moins 2). */
 function findHeader(rows) {
   let best = -1, score = 1;
-  rows.slice(0, 40).forEach((r, i) => {
+  rows.slice(0, 400).forEach((r, i) => {
     const s = r.filter((c) => typeof c === "string" && c.length < 60 && HEAD_KW.test(c)).length;
     if (s > score) { score = s; best = i; }
   });
@@ -89,7 +89,7 @@ function detectBank(heads, text) {
   if (/CAISSE D.?EPARGNE/.test(text)) return "Caisse d’Épargne";
   if (/CREDIT AGRICOLE/.test(text)) return "Crédit Agricole";
   if (/\bLCL\b|CREDIT LYONNAIS/.test(text)) return "LCL";
-  if (/REVOLUT/.test(text)) return "Revolut";
+  if (/REVOLUT/.test(text) || /FR\d{2} ?2823 ?3/.test(text)) return "Revolut";
   return "";
 }
 
@@ -109,6 +109,17 @@ function detectIdent(topText, fileName) {
 export function analyse(sheets, fileName = "") {
   const results = [];
   for (const sh of sheets) {
+    const ctx = sh.rows.slice(0, 15).map((r) => r.join(" ")).join(" ");
+    const blocks = splitBlocks(sh.rows);
+    if (blocks.length > 1) {
+      // relevé en plusieurs parties (Revolut : récapitulatif, infos du compte, puis les opérations…)
+      for (const b of blocks) {
+        if (/ATTENTE|PENDING|EN COURS/.test(norm(b.title))) continue;
+        const r = analyseSheet(b.rows, fileName, b.title || sh.name, false, ctx);
+        if (r && r.tx.length) results.push(r);
+      }
+      if (results.length) continue;
+    }
     let r = analyseSheet(sh.rows, fileName, sh.name);
     if (!r || !r.tx.length) r = analyseSheet(sh.rows, fileName, sh.name, true) || r;
     if (r && r.tx.length) results.push(r);
@@ -123,13 +134,27 @@ export function analyse(sheets, fileName = "") {
   return results;
 }
 
-function analyseSheet(rows, fileName, sheetName, guess = false) {
+/** Découpe une feuille là où commence un tableau d'opérations (une ligne d'en-tête avec une colonne « date »). */
+function splitBlocks(rows) {
+  const heads = [];
+  rows.forEach((r, i) => {
+    const kw = r.filter((c) => typeof c === "string" && c.length < 60 && HEAD_KW.test(c)).length;
+    if (kw >= 2 && r.some((c) => typeof c === "string" && /^\s*(date|completed|started)/i.test(c)) && !r.some((c) => typeof c === "string" && /\d{2}[/.-]\d{2}/.test(c))) heads.push(i);
+  });
+  return heads.map((h, k) => {
+    let title = "";
+    for (let j = h - 1; j >= Math.max(0, h - 3); j--) { const cells = rows[j].filter((c) => c !== "" && c != null); if (cells.length === 1 && typeof cells[0] === "string") { title = cells[0]; break; } }
+    return { title, rows: rows.slice(h, heads[k + 1] ?? rows.length) };
+  });
+}
+
+function analyseSheet(rows, fileName, sheetName, guess = false, ctx = "") {
   if (!rows.length) return null;
   const h = guess ? -1 : findHeader(rows);
   const heads = h >= 0 ? rows[h].map((c) => String(c ?? "")) : [];
   const mp = h >= 0 ? mapColumns(heads) : guessColumns(rows);
   if (mp.d < 0 || mp.l1 < 0 || (mp.mode === "single" && mp.a < 0)) return null;
-  const top = rows.slice(0, Math.max(h, 0) + 1).map((r) => r.join(" ")).join(" ");
+  const top = ctx + " " + rows.slice(0, Math.max(h, 0) + 1).map((r) => r.join(" ")).join(" ");
   const bank = detectBank(heads, norm(top + " " + fileName));
   const tx = [];
   let skipped = 0, balance = null;
@@ -161,8 +186,10 @@ function analyseSheet(rows, fileName, sheetName, guess = false) {
   }
   if (!balance && mp.bal >= 0) balance = latestBalance(rows, h, mp);
   if (balance && !balance.date && tx.length) balance.date = tx.reduce((m, t) => (t.d > m ? t.d : m), "");
-  const ident = detectIdent(top, fileName);
-  const isSav = /^(LIVRET|LEP|LDDS|PEL|CEL|ASSURANCE VIE|PEA|EPARGNE)\b/.test(norm(sheetName)) || /LIVRET|LDDS|\bLEP\b/.test(norm(top));
+  const savTitle = ctx ? /LIVRET|\bLEP\b|LDDS|\bPEL\b|\bCEL\b|ASSURANCE VIE|\bPEA\b|EPARGNE|COFFRE|SAVINGS|POCKET/.test(norm(sheetName))
+    : /^(LIVRET|LEP|LDDS|PEL|CEL|ASSURANCE VIE|PEA|EPARGNE)\b/.test(norm(sheetName));
+  const ident = savTitle ? "" : detectIdent(top, fileName);
+  const isSav = savTitle || (!ctx && /LIVRET|LDDS|\bLEP\b/.test(norm(top)));
   return { bank, ident, type: isSav ? "livret" : "courant", tx, balance, skipped, sheet: sheetName };
 }
 

@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.11";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.12";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -712,13 +712,22 @@ const A = {
 };
 
 // ------------------------------------------------------------------ feuilles détaillées
+/** Nom d'un compte épargne : « Transactions du coffre Vacances (EUR) » → « Coffre Vacances ». */
+function savingsName(res) {
+  const t = String(res.sheet || "");
+  if (t && t !== "PDF" && !/\.(csv|txt|xlsx?)$/i.test(t)) {
+    const n = t.replace(/^(transactions?|opérations?)\s+(du|de la|de l’|de l'|des|sur le|sur la)\s+/i, "").replace(/\s+(du|from)\s+\d.*$/i, "").replace(/\s*\([A-Z]{3}\)\s*$/, "").trim();
+    if (n) return n.charAt(0).toUpperCase() + n.slice(1);
+  }
+  return "Livret" + (res.bank ? " " + res.bank : "");
+}
 function importSheet(found, errors) {
   const accOpts = (sel) => S.accounts.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("") + `<option value="new" ${sel === "new" ? "selected" : ""}>Nouveau compte…</option>`;
-  const items = found.map((f) => { const m = M.matchAccount(S, f.res); return { ...f, acc: m ? m.id : "new", name: f.res.type === "livret" ? "Livret" + (f.res.bank ? " " + f.res.bank : "") : f.res.bank || f.file.replace(/\.[^.]+$/, ""), type: f.res.type }; });
+  const items = found.map((f) => { const m = M.matchAccount(S, f.res); return { ...f, acc: m ? m.id : "new", name: f.res.type === "livret" ? savingsName(f.res) : f.res.bank || f.file.replace(/\.[^.]+$/, ""), type: f.res.type }; });
   const body = `<div style="height:6px"></div>` + items.map((it, i) => {
     const ds = it.res.tx.map((t) => t.d).sort();
     return `<div class="section"><div class="section-h"><span class="cap">${esc(it.file)}</span></div><div class="group">
-      <div class="row"><div class="main"><div class="t">${plural(it.res.tx.length, "opération")}</div><div class="s">du ${fmtDate(ds[0])} au ${fmtDate(ds[ds.length - 1])}${it.res.bank ? " · " + esc(it.res.bank) : ""}</div></div>
+      <div class="row"><div class="main"><div class="t">${ds.length ? plural(it.res.tx.length, "opération") : "Aucune opération"}${it.res.balance ? ` · solde ${eur(it.res.balance.bal)}` : ""}</div><div class="s">${ds.length ? `du ${fmtDate(ds[0])} au ${fmtDate(ds[ds.length - 1])}` : "seulement le solde"}${it.res.bank ? " · " + esc(it.res.bank) : ""}${it.res.sheet && it.res.sheet !== "PDF" && !/\.(csv|txt)$/i.test(it.res.sheet) ? " · " + esc(it.res.sheet) : ""}</div></div>
       ${it.acc !== "new" ? icon("check", 20, 2.6, GREEN) : ""}</div>
       <div class="field"><label>Compte</label><select data-imp="${i}" data-k="acc">${accOpts(it.acc)}</select></div>
       <div class="${it.acc === "new" ? "" : "hidden"}" data-new="${i}">

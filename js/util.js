@@ -48,13 +48,15 @@ export function shiftMonth(m, n) {
 export function lastDayOf(m) { return +addDays(shiftMonth(m, 1) + "-01", -1).slice(8, 10); }
 /** Même jour un autre mois, ramené au dernier jour si besoin (31 → 30, 28…). */
 export function dayInMonth(m, day) { return m + "-" + pad(Math.min(day, lastDayOf(m))); }
-export function monthLabel(m) { return cap(MONTHS[+m.slice(5, 7) - 1]) + " " + m.slice(0, 4); }
-export function fmtDate(d) { return d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4); }
+export function monthLabel(m) { if (!m) return ""; return cap(MONTHS[+m.slice(5, 7) - 1]) + " " + m.slice(0, 4); }
+export function fmtDate(d) { if (!d) return "—"; return d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4); }
 export function longDate(s, withYear = false) {
+  if (!s) return "—";
   const day = +s.slice(8, 10);
   return (day === 1 ? "1er" : day) + " " + MONTHS[+s.slice(5, 7) - 1] + (withYear ? " " + s.slice(0, 4) : "");
 }
 export function relDay(s) {
+  if (!s) return "—";
   const t = todayStr(), n = daysBetween(t, s);
   if (n === 0) return "Aujourd’hui";
   if (n === -1) return "Hier";

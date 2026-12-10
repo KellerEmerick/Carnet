@@ -1,0 +1,20 @@
+Comptes courants Récapitulatif
+Produit,Solde d'ouverture,Sortants,Entrants,Solde de clôture
+Compte personnel (EUR),"100,00 €","61,40 €","200,00 €","238,60 €"
+Informations du compte
+Numéro de compte (FR76 2823 3000 0112 3456 7890 123),Compte personnel (EUR)
+Date d'ouverture,1 janv. 2020
+
+Transactions du compte personnel (EUR) du 1 nov. 2026 au 10 déc. 2026
+Date,Description,Sortants,Entrants,Solde
+1 nov. 2026,Recharge Apple Pay,,"200,00 €","300,00 €"
+3 nov. 2026,Carrefour,"23,40 €",,"276,60 €"
+5 déc. 2026,Uber,"38,00 €",,"238,60 €"
+
+Transactions en attente du compte personnel (EUR)
+Date,Description,Sortants,Entrants,Solde
+9 déc. 2026,Amazon,"12,00 €",,
+
+Transactions du coffre Vacances (EUR)
+Date,Description,Sortants,Entrants,Solde
+2 nov. 2026,Dépôt,,"50,00 €","50,00 €"
