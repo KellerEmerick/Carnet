@@ -327,6 +327,8 @@ export function forecast(state, today = todayStr()) {
   const accs = accountsOf(state, "courant");
   const missing = accs.filter((a) => !a.anchor).map((a) => a.name);
   const balance = r2(accs.reduce((s, a) => s + (balanceAt(state, a, today) || 0), 0));
+  // découvert autorisé : « mon zéro, c'est −400 € »
+  const overdraft = r2(accs.reduce((s, a) => s + (Number(a.overdraft) || 0), 0));
   const end = p ? p.end : addDays(today, 30);
   const sal = salaryInfo(state);
   const fixed = [];
@@ -340,9 +342,9 @@ export function forecast(state, today = todayStr()) {
   const planned = state.planned.filter((x) => x.d <= end).sort((a, b) => (a.d < b.d ? -1 : 1));
   const fixedSum = r2(fixed.reduce((s, f) => s + f.a, 0));
   const plannedSum = r2(planned.reduce((s, x) => s + Math.abs(x.a), 0));
-  const left = r2(balance + fixedSum - plannedSum);
+  const left = r2(balance + overdraft + fixedSum - plannedSum);
   const daysLeft = Math.max(1, daysBetween(today, end) + 1);
-  return { period: p, balance, missing, fixed, planned, fixedSum, plannedSum, left, daysLeft, perDay: r2(left / daysLeft), nextPay: p ? p.next : null, salary: sal };
+  return { period: p, balance, overdraft, available: r2(balance + overdraft), missing, fixed, planned, fixedSum, plannedSum, left, daysLeft, perDay: r2(left / daysLeft), nextPay: p ? p.next : null, salary: sal };
 }
 
 // ---------------------------------------------------------------- budget par catégorie

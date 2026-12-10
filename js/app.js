@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.22";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.23";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -151,7 +151,8 @@ function screenHome() {
     h += banner(ORANGE, "bank", `Solde de « ${f.missing[0]} » inconnu`, "Indique-le pour un prévisionnel juste", `data-a="setBalance" data-id="${a.id}"`);
   }
   h += `<div class="sum"><div class="lbl">Reste jusqu’à la paie</div><div class="big ${f.left < 0 ? "bad" : ""}">${eur0(f.left)}</div>
-    <div class="per">soit <b class="num">${eur0(Math.max(0, f.perDay))} par jour</b> · paie ${f.nextPay ? "le " + longDate(f.nextPay) : "en fin de mois"}</div></div>`;
+    <div class="per">soit <b class="num">${eur0(Math.max(0, f.perDay))} par jour</b> · paie ${f.nextPay ? "le " + longDate(f.nextPay) : "en fin de mois"}</div>
+    ${f.overdraft ? `<div class="per">avec ${eur0(f.overdraft)} de découvert · banque ${eur0(f.balance)}</div>` : ""}</div>`;
   // dépenses de la semaine
   const wk = weekSpend();
   const out = f.period ? M.totals(S, f.period).out : 0;
@@ -393,6 +394,7 @@ function screenPatrimoine() {
         if (cost) { const g = ((r.value - cost) / cost) * 100; extra = `<div class="s" style="text-align:right;font-weight:600;color:${g >= 0 ? GREEN : RED}">${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(0)} %</div>`; }
       }
       if (a.type === "credit" && a.loan) { const ls = M.loanStatus(a.loan); if (ls) s = `${eur0(ls.payment)}/mois · fin ${monthLabel(ls.end).toLowerCase()}`; }
+      if ((a.type === "courant" || a.type === "joint") && a.overdraft && r.value != null) s = `${eur0(r.value + Number(a.overdraft))} dispo · découvert ${eur0(a.overdraft)}`;
       if (a.type === "livret" && a.cap) s = Math.round(((r.value || 0) / a.cap) * 100) + " % du plafond";
       return `<button class="row ind" data-a="account" data-id="${a.id}">${ic({ color, icon: ico })}<div class="main"><div class="t">${esc(a.name)}</div><div class="s">${esc(s)}</div></div>
         <div class="v">${r.value == null ? `<span class="warn">à indiquer</span>` : eur0(r.value)}${extra}</div>${chev}</button>`;
@@ -834,6 +836,7 @@ function importSheet(found, errors) {
         if (it.acc === "skip") continue;
         let acc = S.accounts.find((a) => a.id === it.acc);
         if (!acc) acc = M.createAccount(S, { name: it.name || "Compte", type: it.type, bank: it.res.bank, ident: it.res.ident });
+        if (it.res.overdraft && acc.overdraft == null) acc.overdraft = it.res.overdraft;
         const r = M.importTx(S, acc, it.res);
         added += r.added; repl += r.replaced;
       }
@@ -1015,6 +1018,7 @@ function accountSheet(acc = null) {
   let body = section("", `<div class="field"><label>Nom</label><input name="name" value="${esc(a.name)}" placeholder="Ex. Livret A"></div>
     <div class="field"><label>Type</label><select name="type">${types.map(([k, t]) => `<option value="${k}" ${k === a.type ? "selected" : ""}>${t.label}</option>`).join("")}</select></div>
     <div class="field"><label>Banque</label><input name="bank" value="${esc(a.bank || "")}" placeholder="facultatif"></div>
+    ${a.type === "courant" || a.type === "joint" ? `<div class="field"><label>Découvert autorisé</label><input name="overdraft" inputmode="decimal" value="${a.overdraft || ""}" placeholder="0"><span class="muted">€</span></div>` : ""}
     ${a.type === "livret" ? `<div class="field"><label>Plafond</label><input name="cap" inputmode="decimal" value="${a.cap || ""}" placeholder="ex. 22 950"><span class="muted">€</span></div>` : ""}`);
   if (!isNew && a.type === "invest") {
     const ps = S.positions.filter((p) => p.acc === a.id);
@@ -1033,7 +1037,7 @@ function accountSheet(acc = null) {
   } else if (!isNew) {
     const b = M.balanceAt(S, a);
     body += section("", `<button class="row" data-a="setBalance" data-id="${a.id}"><div class="main"><div class="t">Solde</div><div class="s">${a.anchor ? "indiqué au " + fmtDate(a.anchor.date) + " (" + (a.anchor.src || "") + ")" : "inconnu"}</div></div>
-      <div class="v">${b == null ? "à indiquer" : eur(b)}</div>${chev}</button>`);
+      <div class="v">${b == null ? "à indiquer" : eur(b)}${b != null && a.overdraft ? `<div class="s">${eur0(b + Number(a.overdraft))} dispo</div>` : ""}</div>${chev}</button>`, { foot: a.type === "courant" || a.type === "joint" ? "Avec un découvert autorisé, ton « zéro » devient −découvert : le reste jusqu’à la paie en tient compte." : "" });
   }
   if (!isNew) body += `<div class="section"><button class="btn danger" data-a="delAccount" data-id="${a.id}">Supprimer ce compte</button></div>`;
   const sh = openSheet(isNew ? "Nouveau compte" : a.name, body, {
@@ -1044,6 +1048,7 @@ function accountSheet(acc = null) {
       const target = acc || M.createAccount(S, { name, type: sheetVal("type", sh) });
       target.name = name; target.type = sheetVal("type", sh); target.bank = sheetVal("bank", sh);
       const cap = parseAmount(sheetVal("cap", sh)); if (!isNaN(cap)) target.cap = cap;
+      if (sh.querySelector('[name="overdraft"]')) { const od = parseAmount(sheetVal("overdraft", sh)); target.overdraft = isNaN(od) ? 0 : Math.abs(od); }
       if (target.type === "credit" && sh.querySelector('[name="lamount"]')) {
         target.loan = { amount: num(sheetVal("lamount", sh)), rate: num(sheetVal("lrate", sh)), months: Math.round(num(sheetVal("lmonths", sh)) * 12), start: sheetVal("lstart", sh) };
       }

@@ -170,7 +170,7 @@ export function mergeParts(list) {
   const bd = (r) => r.balance.date || last(r);
   const withBal = list.filter((r) => r.balance != null).sort((a, b) => (bd(a) < bd(b) ? 1 : -1));
   const first = list[0];
-  return { ...first, tx, balance: withBal.length ? withBal[0].balance : null, skipped: list.reduce((s, r) => s + r.skipped, 0), sheet: first.sheet, diag: { ...first.diag, parts: list.length } };
+  return { ...first, overdraft: list.map((r) => r.overdraft).filter(Boolean).pop(), tx, balance: withBal.length ? withBal[0].balance : null, skipped: list.reduce((s, r) => s + r.skipped, 0), sheet: first.sheet, diag: { ...first.diag, parts: list.length } };
 }
 
 // ---------------------------------------------------------------- relevé complet Revolut (CSV « tous les comptes »)

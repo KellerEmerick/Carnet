@@ -195,6 +195,9 @@ export function analysePdf(pages, fileName = "") {
     return { name: nm ? `${nm}${bank ? " " + bank : ""}` : "", bank, ident: s.ident || (fileName.match(/\b(\d{11})\b/) || [])[1] || "", type: isSav ? "livret" : "courant",
       tx: s.tx.map(({ d, l, a, bankCat }) => ({ d, l, a, bankCat })), balance: bal, skipped: 0, sheet: "PDF", kind: s.title.replace(/[^A-Z ]/g, "").replace(/\s+/g, " ").trim().slice(0, 40) };
   });
+  // « Autorisation de découvert permanent : 400 euros » (Caisse d'Épargne…)
+  const od = fullText.match(/DECOUVERT (?:PERMANENT|AUTORISE)[^0-9]{0,20}(\d[\d ]*)(?:,\d\d)?\s*(?:EUROS?|€)/);
+  if (od) { const c = out.find((r) => r.type === "courant"); if (c) c.overdraft = +od[1].replace(/\s/g, ""); }
   out.diag = pdfDiag(allLines, sections, fileName);
   if (!out.some((r) => r.tx.length)) { const e = new Error("Aucune opération trouvée dans ce PDF."); e.diag = out.diag; throw e; }
   return out;
