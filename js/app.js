@@ -22,7 +22,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.78";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.79";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -357,8 +357,8 @@ function screenJoint() {
   h += `<div class="stepper"><button class="iconbtn" data-a="jMonth" data-k="-1" aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button><div class="ttl">${monthLabel(month)}</div>
     <button class="iconbtn" data-a="jMonth" data-k="1" aria-label="Mois suivant" ${month >= todayStr().slice(0, 7) ? "disabled style='opacity:.3'" : ""}>${icon("chev", 18, 2.6)}</button></div>`;
   const r = j.budget ? j.spent / j.budget : 0;
-  h += `<div class="sum"><div class="lbl">Reste pour les courses</div><div class="big ${j.left < 0 ? "bad" : ""}">${eur0(j.left)}</div>
-    <div class="per num">${eur0(j.spent)} dépensés sur <b>${eur0(j.budget)}</b></div><div style="margin-top:12px">${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#33A46E")}</div></div>`;
+  h += `<div class="sum" data-a="jointBudgetEdit" role="button" tabindex="0"><div class="lbl">Reste pour les courses</div><div class="big ${j.left < 0 ? "bad" : ""}">${eur0(j.left)}</div>
+    <div class="per num">${eur0(j.spent)} dépensés sur <b>${eur0(j.budget)}</b> <span style="color:var(--accent);font-weight:600">· modifier</span></div><div style="margin-top:12px">${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#33A46E")}</div></div>`;
   h += addBtns;
   const outs = j.tx.filter((t) => t.a < 0);
   h += outs.length ? section("Courses du mois", outs.map(jointRow).join("")) : `<div class="empty"><p>Aucune dépense ce mois-ci.</p></div>`;
@@ -2071,6 +2071,11 @@ A.cloudSetup = () => {
     },
   });
 };
+A.jointBudgetEdit = () => {
+  const sh = openSheet("Budget courses", section("", `<div class="field"><label>Par mois</label><input name="jb" inputmode="decimal" value="${String(S.joint.budget || "").replace(".", ",")}"><span class="muted">€</span></div>`), {
+    done: () => { S.joint.budget = Math.abs(num(sheetVal("jb", sh))) || 0; commit("Budget enregistré"); },
+  });
+};
 A.cloudNow = async () => { toast("Copie en cours…"); await Cloud.sendNow(); const c = Cloud.config(); toast(c && c.err ? c.err : "Copie en ligne faite"); render(); };
 A.cloudRestore = () => {
   const c = Cloud.config() || {};
@@ -2235,6 +2240,11 @@ function migrate(s) {
     const walk = (o) => { if (!o || typeof o !== "object") return; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) && CM[v.toUpperCase()]) o[k] = CM[v.toUpperCase()]; else if (typeof v === "object" && k !== "tx") walk(v); } };
     walk(s.categories); walk(s.accounts); walk(s.simple); walk(s.charges); walk(s.goals);
     s.mig072 = 1;
+  }
+  if (!s.mig078) {
+    // 0.78 : budget courses du joint à 300 € (150 était la valeur de départ, pas un choix)
+    if (s.joint && Number(s.joint.budget) === 150) s.joint.budget = 300;
+    s.mig078 = 1;
   }
   if (!s.mig075) {
     // 0.75 : le pétrole un peu plus vif (couleur Épargne enregistrée)

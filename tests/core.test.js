@@ -122,7 +122,7 @@ test("crédit immo : capital restant dû", () => {
 });
 
 test("compte joint du mois", () => {
-  const s = emptyState();
+  const s = emptyState(); s.joint.budget = 150;
   const j = M.createAccount(s, { name: "Joint", type: "joint" });
   M.importTx(s, j, { tx: [{ d: "2026-12-01", l: "VIR EMERICK", a: 75 }, { d: "2026-12-01", l: "VIR ANAIS", a: 75 }, { d: "2026-12-04", l: "CB LIDL", a: -42.1 }] });
   const m = M.jointMonth(s, "2026-12");

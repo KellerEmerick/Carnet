@@ -139,7 +139,7 @@ export function emptyState() {
     categories: defaultCategories(),
     rules: defaultRules(),
     fixed: { ignore: [] },
-    joint: { budget: 150 },
+    joint: { budget: 300 },
     positions: [],               // investissements : {id, acc, name, symbol, qty, pru, price, priceDate}
     patrimoine: {},              // {accId: {"2026-11": solde}}
     applePaySeen: [],            // identifiants des paiements déjà récupérés
