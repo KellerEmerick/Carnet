@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.8 | 10 déc. 2026 | Liserés « à la Apple » : bord clair et reflet sur les boutons, cartes, bandeaux et pastilles |
 | 0.7 | 10 déc. 2026 | Numéro de version affiché · question « banque principale » (au démarrage, sinon bandeau sur le Résumé, modifiable dans Réglages) · dépenses saisies et Apple Pay rangées sur le compte de la banque principale |
 | 0.6 | 10 déc. 2026 | Dépenses à classer : une question par commerçant inconnu, choix retenu pour la suite |
 | 0.5 | 10 déc. 2026 | Import des relevés PDF (Caisse d’Épargne, Revolut) · choix de fichier sans filtre sur iPhone |
