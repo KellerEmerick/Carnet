@@ -1,5 +1,6 @@
 // Icônes dessinées pour l'app (traits, 24 × 24).
 export const ICONS = {
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
   cart: '<path d="M3 4h2l2.2 11h11l2-8H6.3"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>',
   fork: '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2.5 1.2-3.5 4.5-3.5 8H17"/>',
   car: '<path d="M4 15.5v-3.5l2.2-5h11.6l2.2 5v3.5z"/><path d="M4 12h16"/><circle cx="7.5" cy="17" r="1.6"/><circle cx="16.5" cy="17" r="1.6"/>',

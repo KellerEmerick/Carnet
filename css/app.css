@@ -2,7 +2,7 @@
    contenu calme sur des cartes très arrondies, chiffres en police arrondie. */
 :root {
   --bg: #F2F2F7; --card: #FFFFFF; --ink: #000; --ink2: rgba(60,60,67,.62); --ink3: rgba(60,60,67,.3);
-  --sep: rgba(60,60,67,.14); --accent: #058A9A; --green: #289B69; --orange: #D37624; --red: #D34232; --fill: rgba(120,120,128,.12);
+  --sep: rgba(60,60,67,.14); --accent: #058A9A; --accent-fill: #047F8E; --green: #289B69; --orange: #D37624; --red: #D34232; --fill: rgba(120,120,128,.12);
   --glass: rgba(255,255,255,.58); --glass-edge: rgba(255,255,255,.75); --glass-hi: rgba(255,255,255,.9); --glass-shadow: 0 10px 34px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.06);
   --r-card: 26px; --r-hero: 30px; --r-sheet: 38px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
@@ -117,7 +117,7 @@ button.row:active { background: var(--fill); }
 
 /* ---------- boutons (pilules) ---------- */
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; border-radius: 27px;
-  border: 0; background: var(--accent); color: #fff; font-weight: 600; font-size: 17px; transition: transform .3s var(--spring), opacity .2s; }
+  border: 0; background: var(--accent-fill); color: #fff; font-weight: 600; font-size: 17px; transition: transform .3s var(--spring), opacity .2s; }
 .btn:active { transform: scale(.97); }
 .btn.tinted { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
 .btn.danger { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }
@@ -173,7 +173,7 @@ button.row:active { background: var(--fill); }
 .sheet .sh { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px; position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .sheet .sh h3 { margin: 0; font-size: 17px; font-weight: 700; flex: 1; text-align: center; }
 .sheet .sh .iconbtn { height: 44px; min-width: 44px; padding: 0 16px; border-radius: 22px; background: var(--fill); color: var(--ink); font-weight: 600; }
-.sheet .sh .iconbtn.done { background: var(--accent); color: #fff; }
+.sheet .sh .iconbtn.done { background: var(--accent-fill); color: #fff; }
 .sheet .section { margin-top: 6px; }
 .sheet .group { background: var(--card); }
 
@@ -205,6 +205,7 @@ body:has(.sheet) .toast { bottom: calc(var(--safe-b) + 24px); }
 code { font-family: ui-monospace, Menlo, monospace; font-size: 14px; background: var(--fill); border-radius: 6px; padding: 1px 6px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.lk svg { vertical-align: -1px; margin-right: 4px; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
 
 /* ---------- style « Santé » : cartes à titre coloré ---------- */
@@ -228,6 +229,8 @@ button.hc { transition: transform .3s var(--spring); }
 .titlebar .acts { display: flex; gap: 8px; }
 .circle { width: 40px; height: 40px; border-radius: 20px; border: 0; display: grid; place-items: center; font-weight: 700; font-size: 16px; color: var(--accent); flex: none; }
 .circle svg { width: 20px; height: 20px; }
+.circle { position: relative; }
+.circle::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; } /* zone de toucher 46 px, dessin 40 px */
 .back { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-size: 17px; min-height: 44px; border: 0; background: none; padding: 0 12px 0 10px; }
 .back svg { width: 20px; height: 20px; }
 .chips { display: flex; gap: 8px; margin: 0 16px 18px; overflow-x: auto; scrollbar-width: none; }
@@ -268,7 +271,7 @@ button.hc { transition: transform .3s var(--spring); }
 .stat3 div { flex: 1; background: var(--card); border-radius: 18px; padding: 12px; text-align: center; }
 .stat3 b { display: block; font: 700 22px/1.2 var(--rounded); font-variant-numeric: tabular-nums; }
 .stat3 span { font-size: 12px; color: var(--ink2); font-weight: 500; }
-.fab { background: var(--accent) !important; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.18) !important; }
+.fab { background: var(--accent-fill) !important; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.18) !important; }
 /* mode discret : les montants sont floutés */
 body.discret .num, body.discret .v, body.discret .big, body.discret .kpi, body.discret .mini .a, body.discret .amt, body.discret .legend span:last-child,
 body.discret .stat3 b { filter: blur(9px); transition: filter .2s; }
@@ -340,7 +343,7 @@ img, svg { -webkit-user-drag: none; }
 .addgrid .ic { width: 36px; height: 36px; border-radius: 18px; }
 .hc .s { font-size: 13px; color: var(--ink2); line-height: 1.35; }
 .chip { border: 0; background: var(--card); color: inherit; border-radius: 16px; padding: 7px 14px; font-size: 14px; font-weight: 600; white-space: nowrap; min-height: 34px; }
-.chip.on { background: var(--accent); color: #fff; }
+.chip.on { background: var(--accent-fill); color: #fff; }
 .mini .chip { padding: 5px 10px; min-height: 30px; font-size: 13px; background: var(--fill); color: var(--accent); }
 
 /* Mode simple */
@@ -357,7 +360,7 @@ img, svg { -webkit-user-drag: none; }
 .btn.big-add { min-height: 60px; font-size: 18px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 6px 20px rgba(10,122,255,.3); }
 /* Mon mois : sorties fixes en petit */
 .fixmini { padding: 2px 14px; }
-.fixmini .fx { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 9px 0; font-size: 14px; color: var(--ink2, var(--ink)); background: none; border: 0; text-align: left; }
+.fixmini .fx { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 9px 0; min-height: 44px; font-size: 14px; color: var(--ink2, var(--ink)); background: none; border: 0; text-align: left; }
 .fixmini .fx + .fx { border-top: .5px solid var(--sep); }
 .fixmini .fx i { font-style: normal; color: var(--ink3); }
 .fixmini .fx b { font-weight: 600; color: var(--ink); }

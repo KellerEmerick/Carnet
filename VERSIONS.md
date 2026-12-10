@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.83 | 10 déc. 2026 | Audit design : bouton principal plus lisible, sélecteur de période en segments, cadenas dessiné, zones à toucher agrandies, textes allégés. |
 | 0.82 | 10 déc. 2026 | Gros montants plus gras (Il te reste, totaux, saisie). |
 | 0.81 | 10 déc. 2026 | Le petit message « Enregistré » ne dépasse plus sous la barre d’onglets. |
 | 0.80 | 10 déc. 2026 | Profil Anaïs : plus de primes ni de bourse (bouton Actions, cours, stats). |

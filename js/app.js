@@ -22,7 +22,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.82";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.83";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -254,7 +254,7 @@ const TR_N = [[1, "Dernier mois"], [3, "3 mois"], [6, "6 mois"], [12, "1 an"]];
 function statsTrends() {
   const N = ui.trN || 6, NL = N === 1 ? "dernier mois" : N === 12 ? "1 an" : N + " mois";
   const tr = M.trends(S, todayStr(), N);
-  let h = `<div class="chips" style="display:flex;gap:8px;margin:0 16px 14px;overflow-x:auto">${TR_N.map(([n, l]) => `<button class="chip ${n === N ? "on" : ""}" data-a="trN" data-k="${n}">${l}</button>`).join("")}</div>`;
+  let h = `<div class="seg">${TR_N.map(([n, l]) => `<button class="${n === N ? "on" : ""}" data-a="trN" data-k="${n}">${l}</button>`).join("")}</div>`;
   const last = tr.past[tr.past.length - 1];
   const diff = last && tr.avgOut && N > 1 ? Math.round(((last.t.out - tr.avgOut) / tr.avgOut) * 100) : null;
   h += `<div class="sum"><div class="lbl">${N === 1 ? `Dépenses de ${esc(((last || {}).title || "").toLowerCase())}` : `Dépenses moyennes · ${NL}`}</div>
@@ -297,7 +297,7 @@ function statsTrends() {
   const cats = tr.cats.map((x) => (x.c === "credit" && lastCredit ? { ...x, avg: lastCredit, fixed: true } : x)).sort((u, v) => v.avg - u.avg);
   if (cats.length) {
     const tot = cats.reduce((x, c) => x + c.avg, 0) || 1, mx = cats[0].avg || 1;
-    h += section(`Par catégorie · moyenne par mois`, cats.slice(0, 8).map((x) => {
+    h += section(`Par catégorie`, cats.slice(0, 8).map((x) => {
       const c = cat(x.c), lv = last ? Math.max(0, last.t.byCat[x.c] || 0) : 0, d = !x.fixed && N > 1 && x.avg > 0 && lv > 0 ? Math.round(((lv - x.avg) / x.avg) * 100) : null;
       return `<div class="row ind">${ic(c)}<div class="main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(c.name)}</span><span class="num" style="font-size:15px;font-weight:600">${eur0(x.avg)}</span></div>
         <div style="margin:6px 0 3px">${bar(x.avg / mx, c.color)}</div>
@@ -421,12 +421,12 @@ function screenPatrimoine() {
   h += `<div class="sum" style="margin-bottom:8px"><div class="lbl">Mes économies</div><div class="big">${eur0(nw.net)}</div>
     <div class="per">${prev != null ? `<b class="num ${nw.net - prev >= 0 ? "pos" : "bad"}">${signedEur(nw.net - prev, 0)}</b> depuis ${monthLabel(hist[hist.length - 2][0]).toLowerCase()}` : "La courbe se construit mois après mois."}</div>
     ${nw.locked ? `<div style="display:flex;gap:10px;margin-top:12px"><div class="group" style="flex:1;padding:10px 12px"><div class="s">Dispo tout de suite</div><div class="num" style="font-size:20px;font-weight:700;color:${GREEN}">${eur0(nw.net - nw.locked)}</div></div>
-      <div class="group" style="flex:1;padding:10px 12px"><div class="s">🔒 Bloquée</div><div class="num" style="font-size:20px;font-weight:700">${eur0(nw.locked)}</div></div></div>` : ""}</div>`;
+      <div class="group" style="flex:1;padding:10px 12px"><div class="s lk">${icon("lock", 13, 2.4)}Bloquée</div><div class="num" style="font-size:20px;font-weight:700">${eur0(nw.locked)}</div></div></div>` : ""}</div>`;
   if (hist.length > 1) h += `<div style="margin:0 16px 4px">${spark(hist.map(([, v]) => v.net), nw.net >= (prev || 0) ? GREEN : RED)}</div>
     <div style="display:flex;justify-content:space-between;margin:0 18px 18px" class="s">${[hist[0], hist[Math.floor(hist.length / 2)], hist[hist.length - 1]].map(([mm]) => `<span>${MONTHS_S[+mm.slice(5, 7) - 1]}</span>`).join("")}</div>`;
   else h += `<div style="height:10px"></div>`;
   // ordre fixe : épargne, actions, puis espèces (dans chaque groupe, du plus gros au plus petit)
-  const groups = [["livret", "Épargne", "coins", BLUE], ["invest", "Actions et placements", "trend", GREEN], ["especes", "Espèces", "cash", "#33A46E"]];
+  const groups = [["livret", "Livrets et poches", "coins", BLUE], ["invest", "Actions et placements", "trend", GREEN], ["especes", "Espèces", "cash", "#33A46E"]];
   groups.push(["credit", "Prêt immobilier", "key", "#5569A0"]);
   for (const [type, label, ico, color] of groups) {
     if (type === "credit") {
@@ -437,18 +437,18 @@ function screenPatrimoine() {
     if (!rows.length) continue;
     h += section(label, rows.map((r) => {
       const a = r.acc;
-      let s = a.bank || ACCOUNT_TYPES[a.type].label, extra = "";
+      let s = a.bank || (a.type === "livret" || a.type === "especes" ? "" : ACCOUNT_TYPES[a.type].label), extra = "";
       if (a.type === "invest") {
         const ps = S.positions.filter((p) => p.acc === a.id), cost = ps.reduce((x, p) => x + (p.pru ? p.qty * p.pru : 0), 0);
         s = plural(ps.length, "ligne");
         if (cost) { const g = ((r.value - cost) / cost) * 100; extra = `<div class="s" style="text-align:right;font-weight:600;color:${g >= 0 ? GREEN : RED}">${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(0)} %</div>`; }
       }
-      if (a.auto && a.auto.amount) s += ` · +${eur0(a.auto.amount)}/mois`;
-      if (M.isLocked(a)) s = "🔒 bloquée · " + s;
+      if (a.auto && a.auto.amount) s += `${s ? " · " : ""}+${eur0(a.auto.amount)}/mois`;
+      const lk = M.isLocked(a);
       if (a.type === "credit" && a.loan) { const ls = M.loanStatus(a.loan); if (ls) s = `${eur0(ls.payment)}/mois · fin ${monthLabel(ls.end).toLowerCase()}`; }
       if ((a.type === "courant" || a.type === "joint") && a.overdraft && r.value != null) s = `${eur0(r.value + Number(a.overdraft))} dispo · découvert ${eur0(a.overdraft)}`;
       if (a.type === "livret" && a.cap) s = Math.round(((r.value || 0) / a.cap) * 100) + " % du plafond";
-      return `<button class="row ind" data-a="account" data-id="${a.id}">${ic({ color, icon: ico })}<div class="main"><div class="t">${esc(a.name)}</div><div class="s">${esc(s)}</div></div>
+      return `<button class="row ind" data-a="account" data-id="${a.id}">${ic({ color, icon: ico })}<div class="main"><div class="t">${esc(a.name)}</div>${lk || s ? `<div class="s${lk ? " lk" : ""}">${lk ? `${icon("lock", 13, 2.4)}bloquée${s ? " · " : ""}` : ""}${esc(s)}</div>` : ""}</div>
         <div class="v">${r.value == null ? `<span class="warn">à indiquer</span>` : eur0(r.value)}${extra}</div>${chev}</button>`;
     }).join(""), { action: `<span class="muted num" style="font-size:15px">${eur0(nw.by[type] || 0)}</span>` });
   }
@@ -465,7 +465,7 @@ function screenPatrimoine() {
 // ------------------------------------------------------------------ pages secondaires
 function pageSettings() {
   let h = titlebar("Réglages", { back: "Retour" });
-  h += section("Profil", `<div class="row"><div class="main">Profil</div><div class="v muted">${esc(me().name)}</div></div>`);
+  h += section("Profil", `<div class="row"><div class="main">Connecté en tant que</div><div class="v muted">${esc(me().name)}</div></div>`);
   const th = theme();
   h += section("Apparence", `<div style="padding:10px 12px"><div class="seg" style="margin:0">${[["auto", "Auto"], ["light", "Clair"], ["dark", "Sombre"]].map(([k, l]) =>
     `<button data-a="setTheme" data-k="${k}" class="${th === k ? "on" : ""}">${l}</button>`).join("")}</div></div>`, { foot: "Auto : comme le téléphone (clair le jour, sombre le soir si l’iPhone est réglé ainsi)." });
@@ -1589,7 +1589,7 @@ function nextAfterImport() {
 /** Une question par commerçant inconnu ; le choix devient une règle pour les prochaines fois. */
 function classifySheet(i = 0) {
   const list = M.toClassify(S);
-  if (!list.length) { closeAll(); commit("Tout est classé 👍"); return; }
+  if (!list.length) { closeAll(); commit("Tout est classé"); return; }
   const g = list[Math.min(i, list.length - 1)];
   const sh = openSheet(`À classer · ${Math.min(i, list.length - 1) + 1} sur ${list.length}`, `<div style="text-align:center;padding:2px 16px 14px">
       <div style="font-size:22px;font-weight:700">${esc(prettyLabel(g.l))}</div>
@@ -1865,12 +1865,12 @@ function screenSMois() {
   { action: `<span class="muted num" style="font-size:15px">${eur0(r.income)}</span>` });
   // sorties fixes en haut (les mêmes chaque mois), puis les dépenses prévues de ce mois
   const sp0 = M.simpleState(S);
-  h += `<div class="section"><div class="section-h"><span class="cap" style="font-size:15px">🔒 Fixe chaque mois</span><span class="muted num" style="font-size:13px">${eur0(r.charges + r.save)}</span></div>
+  h += `<div class="section"><div class="section-h"><span class="cap lk" style="font-size:15px">${icon("lock", 13, 2.4)}Fixe chaque mois</span><span class="muted num" style="font-size:13px">${eur0(r.charges + r.save)}</span></div>
     <div class="group fixmini"><button class="fx" data-a="tab" data-k="charges"><span>Charges fixes <i>· ${plural(sp0.charges.length, "charge")}</i></span><b class="num">${eur0(r.charges)}</b></button>
     <button class="fx" data-a="sVal" data-k="save"><span>Épargne</span><b class="num">${eur0(r.save)}</b></button></div></div>`;
-  h += section("Dépenses pour ce mois", r.exp.length ? r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join("")
-    : `<div class="row muted">Aucune dépense pour l’instant</div>`,
-  { action: r.exp.length ? `<span class="muted num" style="font-size:15px">${eur0(r.expOther)}</span>` : "", foot: "Courses, sorties, garage, cadeau… ajoute-les avec le gros bouton bleu : le reste se recalcule." });
+  h += r.exp.length ? section("Dépenses pour ce mois", r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join(""),
+    { action: `<span class="muted num" style="font-size:15px">${eur0(r.expOther)}</span>` })
+    : `<div class="section"><div class="section-h"><h2>Dépenses pour ce mois</h2></div><p class="foot" style="margin-top:0">Aucune dépense pour l’instant. Courses, sorties, garage, cadeau… ajoute-les avec le gros bouton : le reste se recalcule.</p></div>`;
   h += rent;
   return h;
 }
