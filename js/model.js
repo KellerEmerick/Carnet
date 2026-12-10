@@ -663,7 +663,11 @@ export function chargesTotal(state) {
 export function simpleMonth(state, m) {
   const sp = simpleState(state), d = sp.months[m] || {};
   const salary = d.salary != null ? Number(d.salary) : Number(sp.salary) || 0;
-  const prime = Number(d.prime) || 0, caf = Number(d.caf) || 0;
+  const prime = Number(d.prime) || 0;
+  // CAF (prime d'activité) : déclarée tous les 3 mois, le même montant revient 3 mois de suite
+  let caf = 0, cafSet = d.caf != null, cafFrom = d.caf != null ? m : null;
+  if (cafSet) caf = Number(d.caf) || 0;
+  else for (let i = 1; i <= 2; i++) { const pm = shiftMonth(m, -i), x = sp.months[pm]; if (x && x.caf != null) { caf = Number(x.caf) || 0; cafSet = true; cafFrom = pm; break; } }
   const inc = d.inc || [], exp = d.exp || [];
   const incOther = r2(inc.reduce((s, x) => s + (Number(x.a) || 0), 0));
   const expOther = r2(exp.reduce((s, x) => s + (Number(x.a) || 0), 0));
@@ -672,5 +676,5 @@ export function simpleMonth(state, m) {
   const income = r2(salary + prime + caf + incOther);
   const left = r2(income - charges - save - expOther);
   return { m, salary, prime, caf, inc, exp, incOther, expOther, save, charges, income, left,
-    primeSet: d.prime != null, cafSet: d.caf != null, salaryOverride: d.salary != null };
+    primeSet: d.prime != null, cafSet, cafFrom, salaryOverride: d.salary != null };
 }

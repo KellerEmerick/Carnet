@@ -308,5 +308,15 @@ test("mode simple : salaire + primes + CAF − charges − épargne", () => {
   sp.months["2026-12"] = { prime: 300, caf: 120, exp: [{ id: "x", l: "Garage", a: 150 }] };
   const r = M.simpleMonth(s, "2026-12");
   assert.equal(r.income, 2420); assert.equal(r.left, 2420 - 750 - 200 - 150);
-  assert.equal(M.simpleMonth(s, "2027-01").left, 2000 - 750 - 200);
+  assert.equal(M.simpleMonth(s, "2027-01").left, 2000 + 120 - 750 - 200); // CAF reprise
+});
+
+test("mode simple : la CAF revient 3 mois", () => {
+  const s = emptyState();
+  const sp = M.simpleState(s);
+  sp.months["2026-10"] = { caf: 180 };
+  assert.equal(M.simpleMonth(s, "2026-11").caf, 180);
+  assert.equal(M.simpleMonth(s, "2026-12").caf, 180);
+  assert.equal(M.simpleMonth(s, "2026-12").cafFrom, "2026-10");
+  assert.equal(M.simpleMonth(s, "2027-01").cafSet, false);
 });

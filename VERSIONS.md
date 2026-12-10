@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.36 | 10 déc. 2026 | CAF gardée 3 mois (déclaration trimestrielle) ; primes seulement pour Émerick ; onglet Stats en mode simple, nourri par les relevés des mois passés ; « Prévoir une dépense » dans Mon mois |
 | 0.35 | 10 déc. 2026 | Mon mois : plus de calcul par jour ni par semaine, seulement le reste du mois |
 | 0.34 | 10 déc. 2026 | Mode simple par défaut : salaire fixe et charges fixes au départ, primes, CAF, épargne et dépenses en plus chaque mois, « Il te reste pour vivre » ; 3 onglets (Mon mois, Charges, Épargne) ; mode complet dans Réglages |
 | 0.33 | 10 déc. 2026 | Actions : chaque ligne a sa devise (dollar, dollar canadien…), cours et prix de revient convertis en euros au taux du jour ; devise reprise automatiquement du cours |
