@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.43 | 10 déc. 2026 | Mes primes : saisies au mois reçu, rangées au mois gagné (décalage d’un mois corrigé pour les primes déjà saisies) ; elles comptent dans Mon mois du mois reçu |
 | 0.42 | 10 déc. 2026 | Mode simple : textes clarifiés, le salaire est hors primes et les primes s’ajoutent en plus |
 | 0.41 | 10 déc. 2026 | Salaire en brut avec le net calculé (au départ et dans Mon mois), mêmes taux que les primes |
 | 0.40 | 10 déc. 2026 | « Prime d’octobre », « Prime d’avril » : élision devant voyelle |

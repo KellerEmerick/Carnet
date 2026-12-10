@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.42";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.43";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1343,25 +1343,38 @@ function goalSheet(g = null) {
 }
 A.delGoal = (d) => { S.goals = S.goals.filter((g) => g.id !== d.id); closeAll(); commit("Objectif supprimé"); };
 
+/** Prime : on donne le mois où elle est reçue (fiche de paie) ; elle est rangée au mois d'avant, celui où elle a été gagnée. */
 function primeSheet(p = null) {
-  const sh = openSheet(p ? "Prime de " + monthLabel(p.month).toLowerCase() : "Prime du mois", amountField(p ? String(p.brut).replace(".", ",") : "") + section("", `<div class="field"><label>Mois</label><input name="m" type="month" value="${p ? p.month : todayStr().slice(0, 7)}"></div>
-    <div class="row"><div class="main">Net estimé</div><div class="v pos pnet">${p ? eur(p.net) : "—"}</div></div>`,
-  { foot: `Montant brut (hors taxes), comme sur la fiche de paie. Net = brut − ${S.primeRates.cotis} % de cotisations − ${S.primeRates.pas} % d’impôt à la source (à régler dans Réglages).` })
+  const paid0 = p ? p.paid || shiftMonth(p.month, 1) : todayStr().slice(0, 7);
+  const sh = openSheet(p ? deMois(p.month, "Prime") : "Nouvelle prime", amountField(p ? String(p.brut).replace(".", ",") : "") + section("", `<div class="field"><label>Reçue en</label><input name="m" type="month" value="${paid0}"></div>
+    <div class="row"><div class="main"><div class="t pof">—</div></div><div class="v pos pnet">${p ? eur(p.net) : "—"}</div></div>`,
+  { foot: `Montant brut de la fiche de paie. Payée le mois d’après : reçue en décembre = prime de novembre. Net = brut − ${S.primeRates.cotis} % de cotisations − ${S.primeRates.pas} % d’impôt à la source.` })
     + (p ? `<div class="section"><button class="btn danger" data-a="delPrime" data-id="${p.id}">Supprimer</button></div>` : ""), {
     doneLabel: p ? "OK" : "Ajouter",
     done: () => {
       const brut = Math.abs(num(sheetVal("a", sh)));
       if (!brut) { toast("Indique le montant brut"); return false; }
-      const month = sheetVal("m", sh) || todayStr().slice(0, 7);
+      const paid = sheetVal("m", sh) || todayStr().slice(0, 7), month = shiftMonth(paid, -1);
+      if (p) unsyncPrime(p);
       const x = p || S.primes.find((y) => y.month === month) || { id: uid() };
-      Object.assign(x, { month, brut, net: M.primeNet(S, brut) });
+      Object.assign(x, { month, paid, brut, net: M.primeNet(S, brut) });
       if (!S.primes.includes(x)) S.primes.push(x);
-      commit("Prime enregistrée · " + eur(x.net) + " net");
+      S.primes.sort((u, v) => (u.month < v.month ? 1 : -1));
+      syncPrime(x);
+      commit(deMois(month, "Prime") + " · " + eur(x.net) + " net");
     },
   });
-  sh.querySelector('[name="a"]').addEventListener("input", (e) => { const b = Math.abs(num(e.target.value)); sh.querySelector(".pnet").textContent = b ? eur(M.primeNet(S, b)) : "—"; });
+  const upd = () => {
+    const b = Math.abs(num(sheetVal("a", sh))), pm = sheetVal("m", sh);
+    sh.querySelector(".pnet").textContent = b ? eur(M.primeNet(S, b)) : "—";
+    sh.querySelector(".pof").textContent = pm ? deMois(shiftMonth(pm, -1), "Prime") + " (net)" : "Net";
+  };
+  sh.addEventListener("input", upd); upd();
 }
-A.delPrime = (d) => { S.primes = S.primes.filter((p) => p.id !== d.id); closeAll(); commit("Prime supprimée"); };
+/** La prime compte dans « Mon mois » du mois où elle est reçue. */
+function syncPrime(x) { const o = sm(x.paid); o.prime = x.net; o.primeBrut = x.brut; }
+function unsyncPrime(x) { const o = M.simpleState(S).months[x.paid]; if (o && o.primeBrut === x.brut) { delete o.prime; delete o.primeBrut; } }
+A.delPrime = (d) => { const x = S.primes.find((p) => p.id === d.id); if (x && x.paid) unsyncPrime(x); S.primes = S.primes.filter((p) => p.id !== d.id); closeAll(); commit("Prime supprimée"); };
 
 function reimbSheet(r = null, pre = null, stack = false) {
   const v = r || pre || {};
@@ -1875,6 +1888,17 @@ function migrate(s) {
     const mo = (s.simple && s.simple.months) || {};
     for (const p of s.primes || []) if (!p.paid && mo[p.month] && mo[p.month].primeBrut === p.brut) { p.paid = p.month; p.month = shiftMonth(p.month, -1); }
     s.mig038 = 1;
+  }
+  if (!s.mig042) {
+    // 0.43 : primes saisies au mois où elles sont reçues → rangées au mois d'avant (celui où elles sont gagnées)
+    const sp = M.simpleState(s);
+    for (const p of s.primes || []) {
+      if (!p.paid) { p.paid = p.month; p.month = shiftMonth(p.month, -1); }
+      const o = (sp.months[p.paid] = sp.months[p.paid] || {});
+      if (o.prime == null) { o.prime = p.net; o.primeBrut = p.brut; }
+    }
+    (s.primes || []).sort((u, v) => (u.month < v.month ? 1 : -1));
+    s.mig042 = 1;
   }
   if (!s.mode) s.mode = "simple"; // 0.34 : l'app passe en mode simple (le mode complet reste dans Réglages)
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
