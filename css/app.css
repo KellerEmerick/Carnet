@@ -296,3 +296,5 @@ body.discret .stat3 b { filter: blur(9px); transition: filter .2s; }
 .ptr.ready { color: var(--accent); }
 .ptr.spin svg { animation: ptrspin .8s linear infinite; }
 @keyframes ptrspin { to { transform: rotate(360deg); } }
+/* écrans principaux : pas de bande vide sous l'heure, le titre remonte (la barre reste pour le petit titre au défilement) */
+.nav:not(:has(.left)) { margin-bottom: -46px; }

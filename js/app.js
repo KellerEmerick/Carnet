@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.12";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.13";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
