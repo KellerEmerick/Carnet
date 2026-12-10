@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.58";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.59";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -737,13 +737,14 @@ const A = {
     if (!files.length) return;
     toast(files.length > 1 ? `Lecture de ${files.length} fichiers…` : "Lecture du fichier…");
     ui.diag = [];
-    const found = [], errors = [];
+    const found = [], errors = [], loans = [];
     for (const f of files) {
       try {
         const buf = await f.arrayBuffer();
         if (isPdf(buf)) {
           let res; try { res = await readPdf(buf, f.name); } catch (e) { if (e && e.diag) ui.diag.push(e.diag); throw e; }
           ui.diag.push(res.diag);
+          if (res.loan) { loans.push(res.loan); continue; }
           for (const r of res) found.push({ file: f.name, res: r });
           continue;
         }
@@ -754,6 +755,12 @@ const A = {
         for (const r of res) found.push({ file: f.name, res: r });
       }
       catch (e) { errors.push(f.name + " : " + ((e && e.message) || String(e))); }
+    }
+    if (loans.length) {
+      const acc = applyLoanTables(loans);
+      if (!found.length && !errors.length) { ui.tab = "patrimoine"; commit(`${plural(loans.length, "tableau", "tableaux")} d’amortissement lu${loans.length > 1 ? "s" : ""}`); setTimeout(() => accountSheet(acc), 400); return; }
+      toast(`${plural(loans.length, "tableau", "tableaux")} d’amortissement lu${loans.length > 1 ? "s" : ""}`);
+      if (!found.length) { commit(); return; }
     }
     if (!found.length) { openSheet("Import impossible", section("", errors.map((e) => `<div class="row" style="user-select:text;-webkit-user-select:text">${esc(e)}</div>`).join(""), { foot: `Fais une capture de cet écran et envoie-la à Claude. · ${APP_NAME} ${VERSION}` }) + (ui.diag.length ? `<div class="section"><button class="btn tinted" data-a="copyDiag">Copier le diagnostic pour Claude</button></div>` : "")); return; }
     importSheet(groupFound(found), errors);
@@ -1129,11 +1136,19 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
     const L = a.loan || {};
     const ls0 = M.loanStatus(L);
     if (ls0) body += loanCard(a, false);
+    if (L.parts && L.parts.length) {
+      body += section("Mes prêts", L.parts.map((p, i) => `<div class="row"><div class="main"><div class="t">${esc(p.name || "Prêt " + (i + 1))}</div><div class="s">${eur0(p.amount)} à ${String(p.rate).replace(".", ",")} % · ${eur(p.payment)}/mois · ${Math.round(p.months / 12)} ans</div></div></div>
+        <div class="field"><label>1re échéance</label><input name="pstart${i}" type="date" value="${p.start || ""}"></div>`).join(""),
+      { foot: "Lu dans tes tableaux d’amortissement : le restant dû suit exactement celui de la banque. Vérifie juste la date de la 1re échéance (la 1re mensualité complète)." });
+      if (!isNew) body += `<div class="section"><button class="btn tinted" data-a="loanPdf" data-id="${a.id}">${icon("down", 20)} Remplacer par d’autres tableaux</button></div>`;
+    } else {
+    if (!isNew) body += `<div class="section"><button class="btn tinted" data-a="loanPdf" data-id="${a.id}">${icon("down", 20)} Importer le tableau d’amortissement (PDF)</button><p class="foot" style="text-align:center">Le plus simple : l’app lit tout dedans. Un PDF par prêt.</p></div>`;
     body += section("Le prêt", `<div class="field"><label>Emprunté</label><input name="lamount" inputmode="decimal" value="${L.amount || ""}" placeholder="200 000"><span class="muted">€</span></div>
       <div class="field"><label>Taux</label><input name="lrate" inputmode="decimal" value="${L.rate ?? ""}" placeholder="3,5"><span class="muted">%</span></div>
       <div class="field"><label>Durée</label><input name="lmonths" inputmode="numeric" value="${L.months ? L.months / 12 : ""}" placeholder="25"><span class="muted">ans</span></div>
       <div class="field"><label>1re échéance</label><input name="lstart" type="date" value="${L.start || ""}"></div>`,
-    { foot: "Regarde ton offre de prêt : il suffit de ces 4 chiffres, le reste se calcule tout seul chaque mois." });
+    { foot: "Ou regarde ton offre de prêt : il suffit de ces 4 chiffres, le reste se calcule tout seul chaque mois." });
+    }
   } else if (!isNew) {
     const b = M.balanceAt(S, a);
     body += section("", `<button class="row" data-a="setBalance" data-id="${a.id}"><div class="main"><div class="t">Solde</div><div class="s">${a.anchor ? "indiqué au " + fmtDate(a.anchor.date) + (a.anchor.src ? " (" + a.anchor.src + ")" : "") : a.auto ? "depuis le " + fmtDate(a.auto.from) : "inconnu"}${a.auto ? ` · +${eur0(a.auto.amount)} le ${a.auto.day} de chaque mois` : ""}</div></div>
@@ -1160,7 +1175,10 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
       const ip = sh.querySelector('[name="inpat"]'); if (ip) target.hidden = !ip.checked;
       const lk = sh.querySelector('[name="locked"]'); if (lk) target.locked = lk.checked;
       if (sh.querySelector('[name="overdraft"]')) { const od = parseAmount(sheetVal("overdraft", sh)); target.overdraft = isNaN(od) ? 0 : Math.abs(od); }
-      if (target.type === "credit" && sh.querySelector('[name="lamount"]')) {
+      if (target.type === "credit" && target.loan && target.loan.parts) {
+        target.loan.parts.forEach((p, i) => { const v = sheetVal("pstart" + i, sh); if (v) p.start = v; });
+        syncLoanCharge(target);
+      } else if (target.type === "credit" && sh.querySelector('[name="lamount"]')) {
         target.loan = { amount: num(sheetVal("lamount", sh)), rate: num(sheetVal("lrate", sh)), months: Math.round(num(sheetVal("lmonths", sh)) * 12), start: sheetVal("lstart", sh) };
       }
       commit(isNew ? "Compte ajouté" : "Enregistré");
@@ -1170,13 +1188,57 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
     },
   });
 }
+/** Tableaux d'amortissement lus dans des PDF → le prêt immo (une partie par tableau) + la charge fixe du mois. */
+function applyLoanTables(loans, acc = null) {
+  acc = acc || S.accounts.find((a) => a.type === "credit" && !a.closed) || M.createAccount(S, { name: "Prêt immobilier", type: "credit" });
+  const old = (acc.loan && acc.loan.parts) || [];
+  const parts = loans.map((L) => {
+    const prev = old.find((p) => p.name === L.name && p.amount === L.amount);
+    // 1re échéance : la 1re fois que la mensualité exacte apparaît dans les relevés, sinon le mois prochain
+    const hit = S.tx.filter((t) => Math.abs(t.a + L.payment) < 0.005).map((t) => t.d).sort()[0];
+    const d = String(L.day || 5).padStart(2, "0");
+    const start = (prev && prev.start) || (hit ? hit.slice(0, 8) + d : shiftMonth(todayStr().slice(0, 7), todayStr().slice(8) >= d ? 1 : 0) + "-" + d);
+    return { name: L.name ? L.name.toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase()) : "Prêt", amount: L.amount, rate: L.rate, months: L.months, payment: L.payment, start,
+      crd: L.rows.map((r) => r.crd), total: Math.round(L.rows.reduce((x, r) => x + r.pay, 0) * 100) / 100 };
+  });
+  acc.loan = { parts: [...old.filter((p) => !parts.some((q) => q.name === p.name)), ...parts] };
+  syncLoanCharge(acc);
+  return acc;
+}
+/** La charge fixe « Prêt immo » suit la mensualité du prêt (et remplace les lignes « échéance prêt » trouvées dans les relevés). */
+function syncLoanCharge(acc) {
+  const ls = acc.loan && M.loanStatus(acc.loan);
+  if (!ls) return;
+  const sp = M.simpleState(S);
+  const isLoan = (c) => c.loan === acc.id || (/PRET|CREDIT IMMO|EMPRUNT|ECHEANCE/.test(norm(c.name)) && !/ASSURANCE/.test(norm(c.name)));
+  const keep = sp.charges.find(isLoan);
+  sp.charges = sp.charges.filter((c) => !isLoan(c) || c === keep);
+  const c = keep || (sp.charges.push({ id: uid(), name: "", amount: 0 }), sp.charges[sp.charges.length - 1]);
+  Object.assign(c, { name: "Prêt immo", amount: ls.payment, loan: acc.id }); delete c.per;
+}
+A.loanPdf = async (d) => {
+  const acc = S.accounts.find((a) => a.id === d.id);
+  const files = await pickFile(".pdf,application/pdf", true);
+  if (!files.length) return;
+  const loans = [];
+  for (const f of files) {
+    try { const r = await readPdf(await f.arrayBuffer(), f.name); if (r.loan) loans.push(r.loan); else toast(f.name + " n’est pas un tableau d’amortissement"); }
+    catch (e) { toast(e.message); }
+  }
+  if (!loans.length) return;
+  if (acc.loan && acc.loan.parts && d.k !== "add") acc.loan.parts = [];
+  applyLoanTables(loans, acc);
+  closeAll(); commit(`${plural(loans.length, "prêt")} lu${loans.length > 1 ? "s" : ""}`);
+  setTimeout(() => accountSheet(acc), 400);
+};
 /** Prêt immo : où j'en suis. */
 function loanCard(a, click = true) {
   const ls = a.loan && M.loanStatus(a.loan);
   const yl = Math.floor(ls ? ls.left / 12 : 0), ml = ls ? ls.left % 12 : 0;
   const inner = ls ? `${kpi(eur0(ls.crd), "à rembourser")}${bar(ls.pct, "#5E6AD2")}
     <div class="s" style="margin-top:6px;display:flex;justify-content:space-between"><span>${eur0(ls.payment)} par mois</span><span>fini en ${monthLabel(ls.end).toLowerCase()}</span></div>
-    <div class="s" style="margin-top:2px">Encore ${yl ? plural(yl, "an") : ""}${yl && ml ? " et " : ""}${ml ? ml + " mois" : ""}</div>`
+    <div class="s" style="margin-top:2px">Encore ${yl ? plural(yl, "an") : ""}${yl && ml ? " et " : ""}${ml ? ml + " mois" : ""}</div>
+    ${ls.parts && ls.parts.length > 1 ? `<div style="margin-top:8px;border-top:.5px solid var(--sep);padding-top:6px">${ls.parts.map((p) => `<div class="mini" style="font-size:13px;padding:3px 0"><span class="n">${esc(p.name)} <span>· ${eur(p.payment)}/mois</span></span><span class="a num">${eur0(p.crd)}</span></div>`).join("")}</div>` : ""}`
     : `<div class="s">Indique le montant emprunté, le taux, la durée et la 1re échéance.</div>`;
   return hcard("#5E6AD2", "key", a.name, "", inner, click ? `data-a="account" data-id="${a.id}"` : "");
 }

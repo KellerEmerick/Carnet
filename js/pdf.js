@@ -26,7 +26,37 @@ export async function readPdf(buf, fileName = "") {
     const tc = await page.getTextContent();
     pages.push(tc.items.filter((it) => it.str && it.str.trim()).map((it) => ({ s: it.str, x: it.transform[4], y: it.transform[5], w: it.width, h: Math.abs(it.transform[3]) || 9 })));
   }
+  // tableau d'amortissement d'un prêt (Caisse d'Épargne…) : pas un relevé
+  const loan = analyseLoanTable(pages);
+  if (loan) { const r = []; r.loan = loan; r.diag = `PDF « tableau d’amortissement » : ${loan.rows.length} échéances`; return r; }
   return analysePdf(pages, fileName);
+}
+
+/** Tableau d'amortissement : montant, taux, durée, mensualité, et le capital restant dû de chaque échéance. null si ce n'en est pas un. */
+export function analyseLoanTable(pages) {
+  const lines = pages.map(toLines).flat();
+  const text = lines.map((l) => l.text).join("\n");
+  const N = norm(text);
+  if (!/AMORTISSEMENT/.test(N) || !/MONTANT DU PRET/.test(N)) return null;
+  const amt = (re) => { const m = text.match(re); return m ? parseAmount(m[1]) : NaN; };
+  const amount = amt(/Montant du pr[êe]t\s*:?\s*([\d\s  .]+,\d{2})/i);
+  const rate = amt(/Taux d.int[ée]r[êe]t\s*:?\s*([\d\s]+,\d+)\s*%/i);
+  const months = +((text.match(/Dur[ée]e totale\s*:?\s*(\d+)\s*mois/i) || [])[1] || 0);
+  const day = +((text.match(/Quanti[èe]me\s*:?\s*(\d{1,2})/i) || [])[1] || 0);
+  // nom du prêt : la ligne juste au-dessus de « Montant du prêt »
+  const iM = lines.findIndex((l) => /MONTANT DU PRET/.test(norm(l.text)));
+  const name = iM > 0 && !/:/.test(lines[iM - 1].text) && lines[iM - 1].text.length < 40 ? lines[iM - 1].text.trim() : "";
+  const rows = [];
+  for (const l of lines) {
+    const t = l.toks.map((x) => x.s);
+    if (t.length < 4 || !/^\d{1,3}$/.test(t[0]) || !t.slice(1).every((x) => isAmount(x))) continue;
+    const v = t.slice(1).map((x) => parseAmount(x.replace("−", "-")));
+    const n = +t[0];
+    if (n !== rows.length + 1) continue;
+    rows.push({ pay: v[0], cap: v[1], int: v[2], crd: v[v.length - 1] });
+  }
+  if (!(amount > 0) || rows.length < 2) return null;
+  return { name, amount, rate: isNaN(rate) ? 0 : rate, months: months || rows.length, day, payment: rows[0].pay, rows };
 }
 
 // ------------------------------------------------------------------ analyse (testable sans pdf.js)
@@ -50,7 +80,7 @@ function leadDate(text) {
 }
 
 /** Regroupe les morceaux de texte en lignes (même hauteur), puis colle les morceaux voisins. */
-function toLines(items) {
+export function toLines(items) {
   const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
   const lines = [];
   for (const it of sorted) {

@@ -359,3 +359,17 @@ test("mode simple : CAF par trimestre depuis novembre", () => {
   assert.equal(M.simpleMonth(s, "2027-04").caf, 90);
   assert.equal(M.simpleMonth(s, "2027-05").cafSet, false);
 });
+
+test("prêt en deux parties lu dans les tableaux d'amortissement", () => {
+  const crd = (amount, pay, rate, n) => { const out = []; let c = amount; for (let k = 0; k < n; k++) { c = Math.round((c * (1 + rate / 1200) - pay) * 100) / 100; out.push(Math.max(0, c)); } return out; };
+  const loan = { parts: [
+    { name: "Principal", amount: 100000, rate: 3, months: 240, payment: 554.6, start: "2026-10-05", crd: crd(100000, 554.6, 3, 240) },
+    { name: "Taux zéro", amount: 12000, rate: 0, months: 240, payment: 50, start: "2026-10-05", crd: crd(12000, 50, 0, 240) },
+  ] };
+  const ls = M.loanStatus(loan, "2026-12-10");
+  assert.equal(ls.payment, 604.6);
+  assert.equal(ls.paid, 3);
+  assert.equal(ls.crd, Math.round((loan.parts[0].crd[2] + loan.parts[1].crd[2]) * 100) / 100);
+  assert.equal(ls.parts.length, 2);
+  assert.equal(M.loanStatus(loan, "2026-10-01").crd, 112000);
+});
