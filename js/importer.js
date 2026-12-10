@@ -112,7 +112,13 @@ export function analyse(sheets, fileName = "") {
     const r = analyseSheet(sh.rows, fileName, sh.name);
     if (r && r.tx.length) results.push(r);
   }
-  if (!results.length) throw new Error("Je n’ai trouvé aucune opération dans « " + fileName + " ».");
+  if (!results.length) {
+    // indice pour comprendre (sans montants ni dates) : les intitulés de colonnes
+    const sh = sheets.find((x) => x.rows.length) || { rows: [] };
+    const heads = sh.rows.slice(0, 4).flat().filter((c) => typeof c === "string" && c && !/\d/.test(c)).slice(0, 8).map((c) => c.slice(0, 20));
+    const cols = Math.max(0, ...sh.rows.slice(0, 10).map((r) => r.length));
+    throw new Error(`Je n’ai trouvé aucune opération dans « ${fileName} ». (${sh.rows.length} lignes, ${cols} colonnes${heads.length ? " · " + heads.join(" | ") : ""})`);
+  }
   return results;
 }
 

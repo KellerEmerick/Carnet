@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.9";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.10";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -574,9 +574,12 @@ function catGrid(sel, only = null) {
 }
 function pickFile(accept, multiple = false) {
   return new Promise((res) => {
+    // sur iPhone, le champ doit être dans la page, sinon Safari peut « oublier » le fichier choisi
     const i = document.createElement("input");
     i.type = "file"; if (accept) i.accept = accept; i.multiple = multiple;
-    i.onchange = () => res([...i.files]);
+    i.style.cssText = "position:fixed;left:-1000px;top:0;opacity:0";
+    document.body.appendChild(i);
+    i.addEventListener("change", () => { res([...i.files]); setTimeout(() => i.remove(), 1000); }, { once: true });
     i.click();
   });
 }
@@ -623,6 +626,7 @@ const A = {
     // pas de filtre : sur iPhone, un filtre trop strict grise certains fichiers (CSV Revolut…)
     const files = await pickFile("", true);
     if (!files.length) return;
+    toast(files.length > 1 ? `Lecture de ${files.length} fichiers…` : "Lecture du fichier…");
     const found = [], errors = [];
     for (const f of files) {
       try {
@@ -630,9 +634,9 @@ const A = {
         const res = isPdf(buf) ? await readPdf(buf, f.name) : analyse(await readBankFile(buf, f.name), f.name);
         for (const r of res) found.push({ file: f.name, res: r });
       }
-      catch (e) { errors.push(f.name + " : " + e.message); }
+      catch (e) { errors.push(f.name + " : " + ((e && e.message) || String(e))); }
     }
-    if (!found.length) { openSheet("Import impossible", section("", errors.map((e) => `<div class="row">${esc(e)}</div>`).join(""))); return; }
+    if (!found.length) { openSheet("Import impossible", section("", errors.map((e) => `<div class="row" style="user-select:text;-webkit-user-select:text">${esc(e)}</div>`).join(""), { foot: `Fais une capture de cet écran et envoie-la à Claude. · ${APP_NAME} ${VERSION}` })); return; }
     importSheet(found, errors);
   },
   tx: (d) => txSheet(S.tx.find((t) => t.id === d.id)),
@@ -1199,6 +1203,16 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.dataset.in === "payModeSel") { S.pay.mode = e.target.value; Store.save(S); rerender(); }
 });
+
+// ------------------------------------------------------------------ erreurs inattendues
+function showError(err) {
+  const msg = (err && (err.message || err.reason?.message || err.reason)) || String(err);
+  if (/ResizeObserver|Script error/.test(msg)) return;
+  openSheet("Oups, un problème", section("", `<div class="row" style="user-select:text;-webkit-user-select:text">${esc(String(msg).slice(0, 400))}</div>`,
+    { foot: `Fais une capture de cet écran et envoie-la à Claude. · ${APP_NAME} ${VERSION}` }));
+}
+addEventListener("error", (e) => showError(e.error || e.message));
+addEventListener("unhandledrejection", (e) => showError(e.reason));
 
 // ------------------------------------------------------------------ tirer pour recharger
 // Une app web installée sur l'iPhone ne recharge pas quand on tire vers le bas : on le fait nous-mêmes.

@@ -7,13 +7,17 @@ export const isPdf = (buf) => { const b = new Uint8Array(buf.slice(0, 5)); retur
 
 /** Lit un PDF et renvoie, comme analyse(), un résultat par compte trouvé. */
 export async function readPdf(buf, fileName = "") {
-  const pdfjs = await import("./vendor/pdf.min.mjs");
+  // Promise.withResolvers manque sur les iPhone pas à jour (avant iOS 17.4) : pdf.js en a besoin
+  if (!Promise.withResolvers) Promise.withResolvers = function () { let resolve, reject; const promise = new this((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
+  let pdfjs;
+  try { pdfjs = await import("./vendor/pdf.min.mjs"); }
+  catch (e) { throw new Error("Le lecteur de PDF n’a pas pu se charger (" + (e && e.message) + "). Mets ton iPhone à jour ou recharge l’app."); }
   if (typeof window !== "undefined") pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
   let doc;
   try { doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise; }
   catch (e) {
     if (e && e.name === "PasswordException") throw new Error("Ce PDF est protégé par un mot de passe.");
-    throw new Error("Ce PDF n’a pas pu être ouvert.");
+    throw new Error("Ce PDF n’a pas pu être ouvert (" + ((e && (e.name + " : " + e.message)) || e) + ").");
   }
   const pages = [];
   for (let i = 1; i <= doc.numPages; i++) {
