@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.14 | 10 déc. 2026 | Barre d’onglets : maintenir et glisser le doigt, la pastille suit le doigt et ouvre l’onglet au relâchement · la pastille glisse d’un onglet à l’autre |
 | 0.13 | 10 déc. 2026 | Plus d’espace vide sous l’heure : le titre des écrans principaux remonte |
 | 0.12 | 10 déc. 2026 | Relevé Revolut « complet » (récapitulatif + infos + opérations + coffres) lu, opérations en attente ignorées, coffres importés comme épargne · plus de plantage « d.slice » quand un compte du PDF n’a qu’un solde |
 | 0.11 | 10 déc. 2026 | Import beaucoup plus tolérant (relevés Revolut « Sortants / Entrants », dates en lettres, fichiers UTF-16, colonnes devinées si l’en-tête est inconnu) · profil et données enregistrés tout de suite (plus de retour à zéro au rechargement) · mises à jour reçues automatiquement |

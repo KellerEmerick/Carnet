@@ -298,3 +298,13 @@ body.discret .stat3 b { filter: blur(9px); transition: filter .2s; }
 @keyframes ptrspin { to { transform: rotate(360deg); } }
 /* écrans principaux : pas de bande vide sous l'heure, le titre remonte (la barre reste pour le petit titre au défilement) */
 .nav:not(:has(.left)) { margin-bottom: -46px; }
+/* onglets : pastille qui glisse sous le doigt (maintenir et bouger) */
+.tabbar .tabs { position: relative; touch-action: none; }
+.tabbar .tabs button { position: relative; z-index: 1; }
+.tabbar .tabs button.on { background: none; }
+.tabbar .tabs .pill { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 28px; background: var(--fill); z-index: 0; pointer-events: none;
+  box-shadow: var(--rim-card); transition: transform .45s var(--spring), width .3s var(--spring), background .2s; }
+.tabbar .tabs.drag .pill { transition: transform .08s linear, width .2s; background: color-mix(in srgb, var(--accent) 16%, var(--fill));
+  box-shadow: var(--rim-card), 0 6px 18px rgba(0,0,0,.18); }
+.tabbar .tabs.drag .pill { scale: 1.08; }
+.tabbar .tabs button.hover { color: var(--accent); }

@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.13";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.14";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -504,12 +504,72 @@ function render() {
   app.innerHTML = ui.page ? PAGES[ui.page]() : SCREENS[ui.tab]();
   let tb = document.querySelector(".tabbar");
   if (!tb) { tb = document.createElement("nav"); tb.className = "tabbar"; tb.setAttribute("aria-label", "Onglets"); document.body.appendChild(tb); }
-  tb.innerHTML = `<div class="tabs">${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${!ui.page && ui.tab === k ? "on" : ""}" aria-current="${!ui.page && ui.tab === k ? "page" : "false"}">${icon(TABS[k][1], 24, 1.8)}<span>${TABS[k][0]}</span></button>`).join("")}</div>
+  tb.innerHTML = `<div class="tabs"><span class="pill"></span>${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${!ui.page && ui.tab === k ? "on" : ""}" aria-current="${!ui.page && ui.tab === k ? "page" : "false"}">${icon(TABS[k][1], 24, 1.8)}<span>${TABS[k][0]}</span></button>`).join("")}</div>
     <button class="fab" data-a="addExpense" aria-label="Ajouter une dépense">${icon("plus", 26, 2.4)}</button>`;
+  placePill(tb);
   if (lockY != null) { if (!ui.keepScroll) lockY = 0; } else window.scrollTo(0, ui.keepScroll ? y : 0);
   ui.keepScroll = false;
   onScroll();
 }
+// ------------------------------------------------------------------ onglets : pastille glissante
+function placePill(tb, x = null) {
+  const bar = tb.querySelector(".tabs"), pill = bar.querySelector(".pill");
+  const btns = [...bar.querySelectorAll("button")];
+  const on = btns.find((b) => b.classList.contains("on"));
+  const w = btns[0].offsetWidth;
+  pill.style.width = w + "px";
+  if (x == null) {
+    if (!on) { pill.style.opacity = 0; return; }
+    pill.style.opacity = 1;
+    const target = on.offsetLeft;
+    if (ui.pillX != null && ui.pillX !== target) {           // part de l'ancien onglet pour glisser jusqu'au nouveau
+      pill.style.transition = "none"; pill.style.transform = `translateX(${ui.pillX}px)`;
+      pill.offsetWidth; pill.style.transition = "";
+    }
+    pill.style.transform = `translateX(${target}px)`; ui.pillX = target;
+  } else {
+    pill.style.opacity = 1;
+    const min = btns[0].offsetLeft, max = btns[btns.length - 1].offsetLeft;
+    pill.style.transform = `translateX(${Math.max(min, Math.min(max, x - w / 2))}px)`;
+  }
+}
+(() => {
+  let drag = null;
+  const btnAt = (bar, clientX) => { const bs = [...bar.querySelectorAll("button")]; return bs.find((b) => { const r = b.getBoundingClientRect(); return clientX >= r.left && clientX < r.right; }) || (clientX < bs[0].getBoundingClientRect().left ? bs[0] : bs[bs.length - 1]); };
+  addEventListener("pointerdown", (e) => {
+    const bar = e.target.closest && e.target.closest(".tabbar .tabs");
+    if (!bar) return;
+    drag = { bar, x0: e.clientX, moved: false, timer: setTimeout(() => start(e.clientX), 180) };
+  });
+  const start = (x) => { if (!drag) return; drag.active = true; drag.bar.classList.add("drag"); move(x); };
+  const move = (x) => {
+    const r = drag.bar.getBoundingClientRect();
+    placePill(drag.bar.parentElement, x - r.left);
+    const b = btnAt(drag.bar, x);
+    drag.bar.querySelectorAll("button").forEach((x2) => x2.classList.toggle("hover", x2 === b));
+    if (b !== drag.last) { drag.last = b; if (drag.active && navigator.vibrate) navigator.vibrate(5); }
+  };
+  addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    if (!drag.active && Math.abs(e.clientX - drag.x0) > 8) { clearTimeout(drag.timer); start(e.clientX); }
+    if (drag.active) move(e.clientX);
+  });
+  const end = (e) => {
+    if (!drag) return;
+    const d = drag; drag = null; clearTimeout(d.timer);
+    d.bar.classList.remove("drag");
+    d.bar.querySelectorAll("button").forEach((x) => x.classList.remove("hover"));
+    if (!d.active) return;                                   // simple toucher : le clic normal change d'onglet
+    const b = btnAt(d.bar, e.clientX);
+    d.suppress = true;
+    suppressClick = Date.now();
+    if (b && b.dataset.k !== ui.tab || ui.page) A.tab({ k: b.dataset.k }); else placePill(d.bar.parentElement);
+  };
+  addEventListener("pointerup", end);
+  addEventListener("pointercancel", end);
+})();
+let suppressClick = 0;
+
 function rerender() { ui.keepScroll = true; render(); }
 function onScroll() { document.querySelector(".nav")?.classList.toggle("scrolled", window.scrollY > 44); }
 window.addEventListener("scroll", onScroll, { passive: true });
@@ -1189,6 +1249,7 @@ function applePayHelpSheet() {
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-a]");
   if (!el || el.disabled) return;
+  if (Date.now() - suppressClick < 400 && el.closest(".tabbar")) { e.preventDefault(); return; }
   const fn = A[el.dataset.a];
   if (fn) { e.preventDefault(); fn(el.dataset, el); }
 });
