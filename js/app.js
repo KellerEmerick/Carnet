@@ -22,7 +22,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.83";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.84";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -1865,7 +1865,7 @@ function screenSMois() {
   { action: `<span class="muted num" style="font-size:15px">${eur0(r.income)}</span>` });
   // sorties fixes en haut (les mêmes chaque mois), puis les dépenses prévues de ce mois
   const sp0 = M.simpleState(S);
-  h += `<div class="section"><div class="section-h"><span class="cap lk" style="font-size:15px">${icon("lock", 13, 2.4)}Fixe chaque mois</span><span class="muted num" style="font-size:13px">${eur0(r.charges + r.save)}</span></div>
+  h += `<div class="section"><div class="section-h"><h2 class="lk">${icon("lock", 18, 2.4)}Fixe chaque mois</h2><span class="muted num" style="font-size:15px">${eur0(r.charges + r.save)}</span></div>
     <div class="group fixmini"><button class="fx" data-a="tab" data-k="charges"><span>Charges fixes <i>· ${plural(sp0.charges.length, "charge")}</i></span><b class="num">${eur0(r.charges)}</b></button>
     <button class="fx" data-a="sVal" data-k="save"><span>Épargne</span><b class="num">${eur0(r.save)}</b></button></div></div>`;
   h += r.exp.length ? section("Dépenses pour ce mois", r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join(""),
