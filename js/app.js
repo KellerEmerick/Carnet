@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.40";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.41";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1533,8 +1533,9 @@ function screenSetup() {
   const sp = M.simpleState(S);
   if ((ui.setup || 1) === 1) {
     const g0 = S.tx.length ? Math.round(M.salaryInfo(S).amount || 0) : 0, guess = sp.salary || (g0 >= 800 ? g0 : 0);
-    return `<div class="welcome"><h1>Ton salaire</h1><p>Ton salaire net fixe, chaque mois, sans les primes.</p>
+    return `<div class="welcome"><h1>Ton salaire</h1><p>Ton salaire fixe, chaque mois, sans les primes.</p>
       <div class="section">${amountField(guess ? String(guess).replace(".", ",") : "")}</div>
+      <div class="section"><div class="group"><label class="row"><div class="main"><div class="t">C’est le brut</div><div class="s">L’app calcule le net (22 % de cotisations, à ajuster ensuite)</div></div><span class="switch"><input type="checkbox" name="brut"><i></i></span></label></div></div>
       <p class="foot" style="text-align:center;margin:0 32px 20px">Les primes et la CAF changent : tu les ajouteras chaque mois.</p>
       <div class="section"><button class="btn" data-a="setupSalary">Continuer</button></div></div>`;
   }
@@ -1552,7 +1553,11 @@ function screenSetup() {
     <div class="section"><button class="btn" data-a="setupDone">C’est bon</button><button class="link" data-a="setupBack" style="display:block;margin:14px auto;min-height:44px">Retour</button></div></div>`;
 }
 const chRow = (r) => `<div class="chrow"><input name="cn" value="${esc(r.n)}" placeholder="Nom" aria-label="Nom"><input name="ca" inputmode="decimal" value="${r.a === "" || r.a == null ? "" : String(r.a).replace(".", ",")}" placeholder="0" aria-label="Montant par mois"><span class="muted">€</span>${r.per === "an" ? `<input type="hidden" name="cp" value="an">` : `<input type="hidden" name="cp" value="">`}</div>`;
-A.setupSalary = () => { const v = parseAmount(document.querySelector('.welcome input[name="a"]').value); M.simpleState(S).salary = isNaN(v) ? 0 : Math.abs(v); ui.setup = 2; Store.save(S, true); render(); };
+A.setupSalary = () => {
+  let v = Math.abs(num(document.querySelector('.welcome input[name="a"]').value));
+  const sp = M.simpleState(S);
+  if (document.querySelector('.welcome [name="brut"]')?.checked) { sp.salaryBrut = v; v = M.primeNet(S, v); } else delete sp.salaryBrut;
+  sp.salary = v; ui.setup = 2; Store.save(S, true); render(); };
 A.setupBack = () => { ui.setup = 1; render(); };
 A.setupAddRow = () => { const g = document.querySelector(".chlist"); g.insertAdjacentHTML("beforeend", chRow({ n: "", a: "" })); g.lastElementChild.querySelector("input").focus(); };
 A.setupDone = () => {
@@ -1582,7 +1587,7 @@ function screenSMois() {
   const needP = S.features.primes && !r.primeSet, needC = !r.cafSet;
   if (isCur && (needP || needC)) h += banner(GREEN, "plus", needP ? `Ajoute ta ${deMois(shiftMonth(m, -1), "prime")}${needC ? " et ta CAF" : ""}` : `Ajoute ta CAF de ${monthLabel(m).split(" ")[0].toLowerCase()}`, needC && !needP ? "Prime d’activité : le montant est gardé 3 mois" : "Mets 0 s’il n’y en a pas ce mois-ci", `data-a="sVal" data-k="${needP ? "prime" : "caf"}"`);
   const row = (k, t, s, v, opt = "") => `<button class="row" data-a="sVal" data-k="${k}" ${opt}><div class="main"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div><div class="v ${v == null ? "warn" : ""}">${v == null ? "à indiquer" : eur(v)}</div>${chev}</button>`;
-  h += section("Rentrées", row("salary", "Salaire", r.salaryOverride ? "changé ce mois-ci" : "fixe", r.salary)
+  h += section("Rentrées", row("salary", "Salaire", `${r.salaryOverride ? "changé ce mois-ci" : "fixe"}${(r.salaryOverride ? (M.simpleState(S).months[m] || {}).salaryBrut : M.simpleState(S).salaryBrut) ? ` · ${eur((r.salaryOverride ? M.simpleState(S).months[m] : M.simpleState(S)).salaryBrut)} brut` : ""}`, r.salary)
     + (S.features.primes ? row("prime", deMois(shiftMonth(m, -1), "Prime"), r.primeSet && (M.simpleState(S).months[m] || {}).primeBrut ? `${eur(M.simpleState(S).months[m].primeBrut)} brut · net calculé` : "montant brut", r.primeSet ? r.prime : null) : "")
     + row("caf", "CAF", r.cafSet ? (r.cafFrom === m ? "gardée 3 mois" : `reprise de ${monthLabel(r.cafFrom).split(" ")[0].toLowerCase()}`) : "prime d’activité, tous les 3 mois", r.cafSet ? r.caf : null)
     + r.incMonthly.map((x) => `<button class="row" data-a="sInc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">tous les mois</div></div><div class="v pos">${eur(x.amount)}</div>${chev}</button>`).join("")
@@ -1600,6 +1605,7 @@ function screenSMois() {
 A.sMonth = (d) => { ui.sMonth = shiftMonth(ui.sMonth || curMonth(), +d.k); rerender(); };
 A.sVal = (d) => {
   if (d.k === "prime") return primeBrutSheet();
+  if (d.k === "salary") return salarySheet();
   const m = ui.sMonth || curMonth(), r = M.simpleMonth(S, m), sp = M.simpleState(S), k = d.k;
   const T = { salary: "Salaire", prime: "Primes", caf: "CAF", save: "Épargne" }[k];
   const cur = { salary: r.salary, prime: r.primeSet ? r.prime : "", caf: r.cafSet ? r.caf : "", save: r.save }[k];
@@ -1616,6 +1622,36 @@ A.sVal = (d) => {
     },
   });
 };
+/** Salaire : en net, ou en brut avec le net calculé (mêmes taux que les primes). */
+function salarySheet() {
+  const m = ui.sMonth || curMonth(), sp = M.simpleState(S), o = sm(m), r = M.simpleMonth(S, m), rt = S.primeRates;
+  const brut0 = r.salaryOverride ? o.salaryBrut : sp.salaryBrut;
+  const isBrut = brut0 != null;
+  const sh = openSheet("Salaire", amountField(String(isBrut ? brut0 : r.salary || "").replace(".", ","))
+    + section("", `<label class="row"><div class="main"><div class="t">C’est le brut</div><div class="s">Le net se calcule tout seul</div></div><span class="switch"><input type="checkbox" name="brut" ${isBrut ? "checked" : ""}><i></i></span></label>
+      <div class="bx"><div class="row"><div class="main"><div class="t">Net</div></div><div class="v pos net">—</div></div>
+      <div class="field"><label>Cotisations</label><input name="cotis" inputmode="decimal" value="${String(rt.cotis).replace(".", ",")}"><span class="muted">%</span></div>
+      <div class="field"><label>Impôt à la source</label><input name="pas" inputmode="decimal" value="${String(rt.pas).replace(".", ",")}"><span class="muted">%</span></div></div>
+      <label class="row"><div class="main"><div class="t">Tous les mois</div><div class="s">Ton salaire fixe</div></div><span class="switch"><input type="checkbox" name="all" ${!r.salaryOverride ? "checked" : ""}><i></i></span></label>`,
+    { foot: "Cotisations : environ 22 % pour un salarié du privé, 25 % pour un cadre. Impôt à la source : le taux sur ta fiche de paie. Les taux servent aussi pour les primes." }), {
+    done: () => {
+      const v = Math.abs(num(sheetVal("a", sh))), brut = sh.querySelector('[name="brut"]').checked;
+      if (brut) S.primeRates = { cotis: num(sheetVal("cotis", sh)), pas: num(sheetVal("pas", sh)) };
+      const net = brut ? M.primeNet(S, v) : v;
+      if (sh.querySelector('[name="all"]').checked) { sp.salary = net; if (brut) sp.salaryBrut = v; else delete sp.salaryBrut; delete o.salary; delete o.salaryBrut; }
+      else { o.salary = net; if (brut) o.salaryBrut = v; else delete o.salaryBrut; }
+      commit(brut ? `Salaire net : ${eur(net)}` : "Enregistré");
+    },
+  });
+  const calc = () => {
+    const brut = sh.querySelector('[name="brut"]').checked;
+    sh.querySelector(".bx").style.display = brut ? "" : "none";
+    const v = Math.abs(num(sheetVal("a", sh)));
+    sh.querySelector(".net").textContent = v ? eur(M.primeNet({ primeRates: { cotis: num(sheetVal("cotis", sh)), pas: num(sheetVal("pas", sh)) } }, v)) : "—";
+  };
+  sh.addEventListener("input", calc); sh.addEventListener("change", calc); calc();
+}
+
 /** Primes : on donne le brut, le net se calcule (cotisations + impôt à la source). */
 function primeBrutSheet() {
   const m = ui.sMonth || curMonth(), o = sm(m), r = S.primeRates;
