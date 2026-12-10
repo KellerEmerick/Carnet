@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.49";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.50";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1191,9 +1191,10 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
 function loanCard(a, click = true) {
   const ls = a.loan && M.loanStatus(a.loan);
   const inner = ls ? `${kpi(eur0(ls.crd), "restant dû")}${bar(ls.pct, "#5E6AD2")}
-    <div class="s" style="margin-top:6px;display:flex;justify-content:space-between"><span><b>${Math.round(ls.pct * 100)} %</b> remboursé</span><span>${eur0(ls.repaid)} sur ${eur0(a.loan.amount)}</span></div>
+    <div class="s" style="margin-top:6px;display:flex;justify-content:space-between"><span><b>${Math.round(ls.pct * 100)} %</b> du capital remboursé</span><span>${eur0(ls.repaid)} sur ${eur0(a.loan.amount)}</span></div>
+    ${ls.paid ? `<div class="s" style="margin-top:4px">Déjà payé <b>${eur0(ls.payment * ls.paid)}</b> en ${plural(ls.paid, "mensualité")} : ${eur0(ls.repaid)} de capital + ${eur0(ls.interestPaid)} d’intérêts (au début, les intérêts pèsent plus)</div>` : ""}
     <div class="s" style="margin-top:4px">${eur(ls.payment)}/mois · ${plural(ls.left, "mensualité")} restantes · fin ${monthLabel(ls.end).toLowerCase()}</div>
-    <div class="s">Intérêts : ${eur0(ls.interestPaid)} payés sur ${eur0(ls.interestTotal)}</div>`
+    <div class="s">Intérêts sur toute la durée : ${eur0(ls.interestTotal)}</div>`
     : `<div class="s">Indique le montant emprunté, le taux, la durée et la 1re échéance.</div>`;
   return hcard("#5E6AD2", "key", a.name, "", inner, click ? `data-a="account" data-id="${a.id}"` : "");
 }
