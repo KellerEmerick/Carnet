@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.33 | 10 déc. 2026 | Actions : chaque ligne a sa devise (dollar, dollar canadien…), cours et prix de revient convertis en euros au taux du jour ; devise reprise automatiquement du cours |
 | 0.32 | 10 déc. 2026 | Catégorie « Exceptionnel » (notaire, travaux…) sortie des dépenses de vie ; carte « Mis à part » avec bouton « À part » pour les grosses dépenses ; Tendances sur le dernier mois, 3 mois, 6 mois ou 1 an |
 | 0.31 | 10 déc. 2026 | Stats, tendances et bilans au mois calendaire (du 1er au dernier jour), plus par période de paie |
 | 0.30 | 10 déc. 2026 | Carte « Ma paie » (montant touché qui se décompte tout seul) ; prêt immo avec capital restant dû, % remboursé, intérêts ; ajout de poche Revolut ou livret ; Patrimoine rangé du plus gros au plus petit |

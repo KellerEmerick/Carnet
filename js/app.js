@@ -8,12 +8,12 @@ import { readBankFile, parseAmount } from "./parse.js";
 import { analyse, diagnose, mergeParts } from "./importer.js";
 import * as M from "./model.js";
 import * as Store from "./store.js";
-import { parseApplePay, searchSymbol, fetchPrice } from "./extras.js";
+import { parseApplePay, searchSymbol, fetchQuote, fxToEur } from "./extras.js";
 import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.32";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.33";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -788,7 +788,7 @@ const A = {
   refreshPrices: async () => {
     let ok = 0, err = "";
     for (const p of S.positions.filter((p) => p.symbol)) {
-      try { p.price = await fetchPrice(p, S.priceApi.key); p.priceDate = todayStr(); ok++; } catch (e) { err = e.message; }
+      try { await updateQuote(p); ok++; } catch (e) { err = e.message; }
     }
     commit(ok ? `${ok} cours mis à jour` : err || "Aucun cours à mettre à jour");
   },
@@ -1126,7 +1126,7 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
     const ps = S.positions.filter((p) => p.acc === a.id);
     body += section("Lignes", ps.map((p) => {
       const v = (p.qty || 0) * (p.price || 0), pv = p.pru ? v - p.qty * p.pru : null;
-      return `<button class="row" data-a="position" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${p.qty} × ${p.price ? eur(p.price) : "cours ?"}${p.symbol ? " · " + esc(p.symbol) : ""}</div></div>
+      return `<button class="row" data-a="position" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${p.qty} × ${p.price ? fmtCur(p.priceN ?? p.price, p.cur) : "cours ?"}${p.symbol ? " · " + esc(p.symbol) : ""}</div></div>
         <div class="v">${eur0(v)}${pv != null ? `<div class="s ${pv >= 0 ? "pos" : "bad"}">${signedEur(pv, 0)}</div>` : ""}</div>${chev}</button>`;
     }).join("") + `<button class="row" data-a="position" data-acc="${a.id}"><div class="main" style="color:var(--accent)">Ajouter une action ou un fonds</div></button>`);
   } else if (a.type === "credit") {
@@ -1215,25 +1215,57 @@ A.delAccount = (d) => {
   closeAll(); commit("Compte supprimé");
 };
 
+// ---- devises : chaque ligne garde son cours dans sa devise (USD, CAD…) ; p.price / p.pru sont en euros
+const CURS = ["EUR", "USD", "CAD", "GBP", "CHF", "JPY"];
+const CUR_SYM = { EUR: "€", USD: "$", CAD: "$ CA", GBP: "£", CHF: "CHF", JPY: "¥" };
+const curSym = (c) => CUR_SYM[c] || c;
+const fmtCur = (v, c) => (c && c !== "EUR" ? (+v).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " " + curSym(c) : eur(v));
+async function rateEur(cur) {
+  if (!cur || cur === "EUR") return 1;
+  S.fx = S.fx || {};
+  const c = S.fx[cur];
+  if (c && c.d === todayStr()) return c.rate;
+  try { const rate = await fxToEur(cur, S.priceApi.key); S.fx[cur] = { rate, d: todayStr() }; return rate; }
+  catch (e) { if (c) return c.rate; throw e; }
+}
+/** Convertit le cours et le prix de revient (dans la devise de la ligne) en euros. */
+async function toEur(p) {
+  const r = await rateEur(p.cur);
+  if (p.priceN !== "" && p.priceN != null) p.price = Math.round(p.priceN * r * 10000) / 10000;
+  p.pru = p.pruN !== "" && p.pruN != null ? Math.round(p.pruN * r * 10000) / 10000 : "";
+  p.fx = r;
+}
+async function updateQuote(p) {
+  const q = await fetchQuote(p, S.priceApi.key);
+  if (p.priceN == null && p.pru !== "" && p.pru != null && !p.cur) p.pruN = p.pru; // anciennes lignes : PRU saisi dans la devise
+  p.priceN = q.price; if (q.currency) p.cur = q.currency;
+  await toEur(p); p.priceDate = todayStr();
+}
+
 A.position = (d) => {
-  const p = d.id ? S.positions.find((x) => x.id === d.id) : { id: uid(), acc: d.acc, name: "", symbol: "", qty: "", pru: "", price: "" };
+  const p = d.id ? S.positions.find((x) => x.id === d.id) : { id: uid(), acc: d.acc, name: "", symbol: "", qty: "", pru: "", price: "", cur: "EUR" };
   const isNew = !d.id;
+  const cur = p.cur || "EUR", pN = p.priceN ?? p.price, ruN = p.pruN ?? p.pru;
   const sh = openSheet(isNew ? "Nouvelle ligne" : p.name, section("", `<div class="field"><label>Nom</label><input name="pname" value="${esc(p.name)}" placeholder="Ex. Air Liquide" autocomplete="off"></div>
       <div class="symres"></div>
       <div class="field"><label>Symbole</label><input name="symbol" value="${esc(p.symbol || "")}" placeholder="trouvé tout seul" autocapitalize="characters"></div>
       <div class="field"><label>Quantité</label><input name="qty" inputmode="decimal" value="${p.qty}"></div>
-      <div class="field"><label>Prix de revient</label><input name="pru" inputmode="decimal" value="${p.pru}" placeholder="facultatif"><span class="muted">€</span></div>
-      <div class="field"><label>Cours actuel</label><input name="price" inputmode="decimal" value="${p.price}" placeholder="mis à jour tout seul"><span class="muted">€</span></div>`,
-    { foot: "Écris le nom de l’action : l’app propose le bon symbole et va chercher le cours (clé Twelve Data dans Réglages). Sans clé, saisis le cours toi-même." })
+      <div class="field"><label>Devise</label><select name="cur">${[...new Set([...CURS, cur])].map((c) => `<option value="${c}" ${c === cur ? "selected" : ""}>${c === "EUR" ? "Euro (€)" : c === "USD" ? "Dollar US ($)" : c === "CAD" ? "Dollar canadien ($ CA)" : c === "GBP" ? "Livre (£)" : c === "CHF" ? "Franc suisse" : c === "JPY" ? "Yen (¥)" : c}</option>`).join("")}</select></div>
+      <div class="field"><label>Prix de revient</label><input name="pru" inputmode="decimal" value="${ruN}" placeholder="facultatif"><span class="muted cu">${curSym(cur)}</span></div>
+      <div class="field"><label>Cours actuel</label><input name="price" inputmode="decimal" value="${pN}" placeholder="mis à jour tout seul"><span class="muted cu">${curSym(cur)}</span></div>
+      ${cur !== "EUR" && p.price ? `<div class="row"><div class="main">Soit</div><div class="v muted">${eur(p.price)} · 1 ${cur} = ${(p.fx || 0).toFixed(4).replace(".", ",")} €</div></div>` : ""}`,
+    { foot: "Cours et prix de revient dans la devise de l’action (comme dans Revolut) : l’app les convertit en euros au taux du jour. Avec une clé Twelve Data (Réglages), le cours et la devise se mettent à jour tout seuls." })
     + (isNew ? "" : `<div class="section"><button class="btn danger" data-a="delPosition" data-id="${p.id}">Supprimer la ligne</button></div>`), {
     stack: true, doneLabel: isNew ? "Ajouter" : "OK",
     done: async () => {
       p.name = sheetVal("pname", sh); p.symbol = sheetVal("symbol", sh).toUpperCase(); p.qty = num(sheetVal("qty", sh));
-      p.pru = parseAmount(sheetVal("pru", sh)) || ""; p.mic = sh.dataset.mic || p.mic || "";
+      p.mic = sh.dataset.mic || p.mic || ""; p.cur = sheetVal("cur", sh) || "EUR";
+      p.pruN = parseAmount(sheetVal("pru", sh)) || "";
       const pr = parseAmount(sheetVal("price", sh));
-      if (!isNaN(pr)) { p.price = pr; p.priceDate = todayStr(); }
+      if (!isNaN(pr)) { p.priceN = pr; p.priceDate = todayStr(); }
       if (!p.name) { toast("Donne un nom"); return false; }
-      if (p.symbol && S.priceApi.key) { try { p.price = await fetchPrice(p, S.priceApi.key); p.priceDate = todayStr(); } catch (e) { toast(e.message); } }
+      if (p.symbol && S.priceApi.key) { try { await updateQuote(p); } catch (e) { toast(e.message); } }
+      try { await toEur(p); } catch (e) { toast(e.message); }
       if (isNew) S.positions.push(p);
       closeAll(); commit("Enregistré");
       setTimeout(() => accountSheet(S.accounts.find((a) => a.id === p.acc)), 350);
@@ -1241,6 +1273,7 @@ A.position = (d) => {
     },
   });
   let tm;
+  sh.querySelector('[name="cur"]').addEventListener("change", (e) => sh.querySelectorAll(".cu").forEach((x) => (x.textContent = curSym(e.target.value))));
   sh.querySelector('[name="pname"]').addEventListener("input", (e) => {
     clearTimeout(tm);
     const q = e.target.value.trim();
@@ -1257,6 +1290,8 @@ A.position = (d) => {
 A.pickSym = (d, el) => {
   const sh = el.closest(".sheet"), r = sh._sym[+d.i];
   sh.querySelector('[name="symbol"]').value = r.symbol; sh.querySelector('[name="pname"]').value = r.name; sh.dataset.mic = r.mic || "";
+  const cs = sh.querySelector('[name="cur"]'), c = (r.currency || "").toUpperCase();
+  if (c) { if (![...cs.options].some((o) => o.value === c)) cs.add(new Option(c, c)); cs.value = c; cs.dispatchEvent(new Event("change")); }
   sh.querySelector(".symres").innerHTML = "";
 };
 A.delPosition = (d) => { const p = S.positions.find((x) => x.id === d.id); S.positions = S.positions.filter((x) => x.id !== d.id); closeAll(); commit("Ligne supprimée"); setTimeout(() => accountSheet(S.accounts.find((a) => a.id === p.acc)), 350); };

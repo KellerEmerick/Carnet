@@ -36,6 +36,37 @@ export async function searchSymbol(q, key) {
   return j.data.map((x) => ({ symbol: x.symbol, name: x.instrument_name, exchange: x.exchange, mic: x.mic_code, currency: x.currency, country: x.country }));
 }
 
+/** Cours + devise de cotation (USD, CAD…). */
+export async function fetchQuote(pos, key) {
+  if (!key) throw new Error("Ajoute ta clé Twelve Data dans Réglages pour mettre les cours à jour.");
+  const q = "symbol=" + encodeURIComponent(pos.symbol) + (pos.mic ? "&mic_code=" + encodeURIComponent(pos.mic) : "") + "&apikey=" + encodeURIComponent(key);
+  try {
+    const j = await (await fetch(API + "/quote?" + q)).json();
+    const p = parseFloat(j.close);
+    if (isFinite(p)) return { price: p, currency: (j.currency || pos.cur || "").toUpperCase() };
+  } catch {}
+  return { price: await fetchPrice(pos, key), currency: (pos.cur || "").toUpperCase() };
+}
+
+/** Combien vaut 1 unité de la devise en euros (Twelve Data, sinon taux BCE de Frankfurter). Seul le code devise est envoyé. */
+export async function fxToEur(cur, key) {
+  cur = (cur || "EUR").toUpperCase();
+  if (cur === "EUR") return 1;
+  if (cur === "GBX" || cur === "GBP") { const r = await fxToEur("GBP_", key); return cur === "GBX" ? r / 100 : r; }
+  const c = cur.replace("_", "");
+  if (key) {
+    try {
+      const j = await (await fetch(API + "/exchange_rate?symbol=" + encodeURIComponent(c + "/EUR") + "&apikey=" + encodeURIComponent(key))).json();
+      const r = parseFloat(j.rate);
+      if (isFinite(r) && r > 0) return r;
+    } catch {}
+  }
+  const j = await (await fetch("https://api.frankfurter.app/latest?from=" + encodeURIComponent(c) + "&to=EUR")).json();
+  const r = j && j.rates && parseFloat(j.rates.EUR);
+  if (!isFinite(r) || r <= 0) throw new Error("Taux de change " + c + " → € introuvable.");
+  return r;
+}
+
 export async function fetchPrice(pos, key) {
   if (!key) throw new Error("Ajoute ta clé Twelve Data dans Réglages pour mettre les cours à jour.");
   const q = "symbol=" + encodeURIComponent(pos.symbol) + (pos.mic ? "&mic_code=" + encodeURIComponent(pos.mic) : "") + "&apikey=" + encodeURIComponent(key);
