@@ -341,3 +341,4 @@ img, svg { -webkit-user-drag: none; }
 .split i { display: block; min-width: 4px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--ink2); }
 .legend b { font-size: 11px; }
+.btn.big-add { min-height: 60px; font-size: 18px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 6px 20px rgba(10,122,255,.3); }
