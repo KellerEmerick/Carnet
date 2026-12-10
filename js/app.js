@@ -3,7 +3,7 @@ import {
   esc, eur, eur0, signedEur, todayStr, addDays, relDay, longDate, monthLabel, shiftMonth, plural, norm, uid,
   suggestKeyword, prettyLabel, fmtDate, daysBetween, MONTHS_S,
 } from "./util.js";
-import { PROFILES, ACCOUNT_TYPES, defaultCategories } from "./defaults.js";
+import { PROFILES, ACCOUNT_TYPES, defaultCategories, NEW_CATS_017, ruleKw } from "./defaults.js";
 import { readBankFile, parseAmount } from "./parse.js";
 import { analyse, diagnose } from "./importer.js";
 import * as M from "./model.js";
@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.17";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.18";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -117,7 +117,7 @@ function weekSpend() {
   const ids = M.personalIds(S);
   const days = "LMMJVSD".split("").map((l, i) => ({ l, v: 0, on: i === dow }));
   for (const x of S.tx) {
-    if (!ids.has(x.acc) || x.a >= 0 || ["interne", "dd", "epargne", "placements"].includes(x.c) || x.d < mon || x.d > addDays(mon, 6)) continue;
+    if (!ids.has(x.acc) || x.a >= 0 || ["interne", "change", "dd", "epargne", "placements"].includes(x.c) || x.d < mon || x.d > addDays(mon, 6)) continue;
     days[daysBetween(mon, x.d)].v -= x.a;
   }
   return { days, total: days.reduce((s, d) => s + d.v, 0) };
@@ -632,7 +632,7 @@ function toast(text) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2800);
 }
 const sheetVal = (name, sh = topSheet()) => { const e = sh && sh.querySelector(`[name="${name}"]`); return e ? e.value.trim() : ""; };
-const spendCats = (c) => !["revenus", "aides", "interne", "dd"].includes(c.id);
+const spendCats = (c) => !["revenus", "aides", "interne", "change", "dd"].includes(c.id);
 function catGrid(sel, only = null) {
   return `<div class="cats" data-only="${only ? "spend" : ""}">${S.categories.filter((c) => !only || only(c)).map((c) =>
     `<button data-a="pickCat" data-id="${c.id}" class="${c.id === sel ? "on" : ""}" style="--accent:${c.color}">${ic(c, "round")}<span>${esc(c.name)}</span></button>`).join("")}
@@ -1337,6 +1337,21 @@ function migrate(s) {
   const defs = defaultCategories();
   for (const c of s.categories) { const d = defs.find((x) => x.id === c.id); if (!c.icon) c.icon = d ? d.icon : "dots"; if (d && c.id === "revenus" && c.name === "Revenus") c.name = d.name; }
   for (const d of defs) if (!s.categories.some((c) => c.id === d.id)) s.categories.splice(Math.max(0, s.categories.length - 1), 0, d);
+  const pos = (c) => { const i = defs.findIndex((d) => d.id === c.id); return i < 0 ? defs.length - 1.5 : i; };
+  s.categories.sort((a, b) => pos(a) - pos(b)); // catégories maison gardées juste avant « Non classé »
+  if (!s.mig017) {
+    // 0.17 : nouvelles catégories → on ajoute leurs mots-clés et on range ce qui était « Non classé »
+    const have = new Set(s.rules.map((r) => r.kw));
+    const add = (c) => ruleKw[c].filter((k) => !have.has(k)).map((kw) => ({ kw, cat: c }));
+    s.rules = [...add("change"), ...s.rules, ...NEW_CATS_017.filter((c) => c !== "change").flatMap(add)];
+    const chgState = { rules: ruleKw.change.map((kw) => ({ kw, cat: "change" })), categories: [{ id: "change" }] };
+    for (const t of s.tx || []) {
+      if (t.m) continue;
+      if (M.categorize(chgState, t.l, t.a) === "change") t.c = "change";
+      else if (t.c === "autre") t.c = M.categorize(s, t.l, t.a);
+    }
+    s.mig017 = 1;
+  }
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
   return s;
 }

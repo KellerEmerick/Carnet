@@ -4,7 +4,7 @@ import {
   norm, uid, kwRe, todayStr, addDays, daysBetween, shiftMonth, dayInMonth, monthLabel, longDate,
   median, merchantKey, suggestKeyword, MONTHS_S,
 } from "./util.js";
-import { SAVE_REAL } from "./defaults.js";
+import { SAVE_REAL, NEUTRAL } from "./defaults.js";
 import { bankCategory } from "./importer.js";
 
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -138,11 +138,11 @@ function matchPlanned(state, t) {
 /** Virements entre deux comptes courants à soi : même montant, signes opposés, à 3 jours près. */
 export function linkInternal(state) {
   const ids = personalIds(state);
-  const pos = state.tx.filter((t) => ids.has(t.acc) && t.a > 0 && t.c !== "interne" && t.src === "import");
+  const pos = state.tx.filter((t) => ids.has(t.acc) && t.a > 0 && !NEUTRAL.includes(t.c) && t.src === "import");
   let n = 0;
   for (const t of state.tx) {
-    if (!ids.has(t.acc) || t.a >= 0 || t.c === "interne" || t.src !== "import") continue;
-    const o = pos.find((p) => p.acc !== t.acc && p.c !== "interne" && Math.abs(p.a + t.a) < 0.01 && Math.abs(daysBetween(t.d, p.d)) <= 3);
+    if (!ids.has(t.acc) || t.a >= 0 || NEUTRAL.includes(t.c) || t.src !== "import") continue;
+    const o = pos.find((p) => p.acc !== t.acc && !NEUTRAL.includes(p.c) && Math.abs(p.a + t.a) < 0.01 && Math.abs(daysBetween(t.d, p.d)) <= 3);
     if (o) { t.c = "interne"; o.c = "interne"; n++; }
   }
   return n;
@@ -169,7 +169,7 @@ export function salaryInfo(state, allt = personalTx(state)) {
   if (!kw) {
     const g = {};
     for (const t of allt) {
-      if (t.a < 300 || [...SAVE_REAL, "interne", "aides"].includes(t.c)) continue;
+      if (t.a < 300 || [...SAVE_REAL, "interne", "change", "aides"].includes(t.c)) continue;
       const k = suggestKeyword(t.l);
       if (!k) continue;
       const x = (g[k] = g[k] || { m: new Set(), sum: 0 });
@@ -184,7 +184,7 @@ export function salaryInfo(state, allt = personalTx(state)) {
   }
   if (!kw) return { kw: "", auto: false, tx: [] };
   const rx = kwRe(kw);
-  let tx = allt.filter((t) => t.a > 0 && t.c !== "interne" && t.c !== "aides" && rx.test(norm(t.l)));
+  let tx = allt.filter((t) => t.a > 0 && !NEUTRAL.includes(t.c) && t.c !== "aides" && rx.test(norm(t.l)));
   if (tx.length) { const med = median(tx.map((t) => t.a)); tx = tx.filter((t) => t.a >= med * 0.5); }
   return { kw, auto, tx, amount: tx.length ? median(tx.map((t) => t.a)) : 0 };
 }
@@ -246,7 +246,7 @@ export function isIncome(state, t) {
 /** Opérations perso d'une période qui comptent dans le budget (hors virements internes et épargne). */
 export function periodOps(state, p, until) {
   const ids = personalIds(state);
-  return state.tx.filter((t) => ids.has(t.acc) && t.d >= p.start && t.d <= (until || p.end) && t.c !== "interne" && t.c !== "dd");
+  return state.tx.filter((t) => ids.has(t.acc) && t.d >= p.start && t.d <= (until || p.end) && !NEUTRAL.includes(t.c) && t.c !== "dd");
 }
 
 export function totals(state, p, until) {
@@ -269,7 +269,7 @@ export function recurring(state, today = todayStr(), days = 190) {
   const start = addDays(last, -days);
   const groups = {};
   for (const t of allt) {
-    if (t.d < start || ["interne", "dd", ...SAVE_REAL].includes(t.c)) continue;
+    if (t.d < start || ["interne", "change", "dd", ...SAVE_REAL].includes(t.c)) continue;
     const k = merchantKey(t.l) + "|" + (t.a > 0 ? "+" : "-");
     (groups[k] = groups[k] || []).push(t);
   }
@@ -345,7 +345,7 @@ export function forecast(state, today = todayStr()) {
 // ---------------------------------------------------------------- budget par catégorie
 export function budget(state, p, today = todayStr()) {
   const t = totals(state, p);
-  const rows = state.categories.filter((c) => !["revenus", "aides", "interne", "dd", ...SAVE_REAL].includes(c.id))
+  const rows = state.categories.filter((c) => !["revenus", "aides", "interne", "change", "dd", ...SAVE_REAL].includes(c.id))
     .map((c) => ({ ...c, spent: r2(t.byCat[c.id] || 0), budget: Number(c.budget) || 0 }))
     .filter((c) => c.spent > 0 || c.budget > 0)
     .sort((a, b) => b.spent - a.spent);
@@ -424,7 +424,7 @@ export function trends(state, today = todayStr()) {
   // commerçants (6 derniers mois)
   const from = past.length ? past[0].start : addDays(today, -180);
   const ids = personalIds(state);
-  const spend = state.tx.filter((t) => ids.has(t.acc) && t.d >= from && t.a < 0 && !["interne", "dd", ...SAVE_REAL].includes(t.c));
+  const spend = state.tx.filter((t) => ids.has(t.acc) && t.d >= from && t.a < 0 && !["interne", "change", "dd", ...SAVE_REAL].includes(t.c));
   const mer = {};
   for (const t of spend) { const k = merchantKey(t.l); const m = (mer[k] = mer[k] || { k, n: 0, total: 0, c: t.c, l: t.l }); m.n++; m.total -= t.a; }
   const merchants = Object.values(mer).sort((a, b) => b.total - a.total).slice(0, 5).map((m) => ({ ...m, total: r2(m.total) }));
@@ -436,7 +436,7 @@ export function trends(state, today = todayStr()) {
   if (cur) for (const t of periodOps(state, cur)) if (t.a < 0 && !SAVE_REAL.includes(t.c)) days[t.d] = (days[t.d] || 0) - t.a;
   // année en cours vs précédente, à la même date
   const y = +today.slice(0, 4), md = today.slice(4);
-  const yearSum = (yy) => -state.tx.filter((t) => ids.has(t.acc) && t.a < 0 && !["interne", "dd", ...SAVE_REAL].includes(t.c) && t.d >= yy + "-01-01" && t.d <= yy + md).reduce((s, t) => s + t.a, 0);
+  const yearSum = (yy) => -state.tx.filter((t) => ids.has(t.acc) && t.a < 0 && !["interne", "change", "dd", ...SAVE_REAL].includes(t.c) && t.d >= yy + "-01-01" && t.d <= yy + md).reduce((s, t) => s + t.a, 0);
   const year = { cur: r2(yearSum(y)), prev: r2(yearSum(y - 1)) };
   // épargne de l'année
   const yearSaved = r2(periods(state, today).filter((p) => p.start.slice(0, 4) === String(y) && p.end < today).reduce((s, p) => { const t = totals(state, p); return s + t.inc - t.out; }, 0));

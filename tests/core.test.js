@@ -233,3 +233,13 @@ test("Revolut : plusieurs périodes dans un fichier = un seul compte", async () 
   assert.equal(cur[0].balance.bal, 920);
   assert.equal(res.filter((r) => r.type === "livret").length, 1);
 });
+
+test("nouvelles catégories : change de devise, voyages, frais", () => {
+  const s = emptyState();
+  assert.equal(M.categorize(s, "Exchanged to USD", -50), "change");
+  assert.equal(M.categorize(s, "Échangé en EUR", 45), "change");
+  assert.equal(M.categorize(s, "AIRBNB * HM123", -200), "voyages");
+  assert.equal(M.categorize(s, "FRAIS TENUE DE COMPTE", -2), "frais");
+  assert.equal(M.categorize(s, "GRAND FRAIS NANTES", -20), "courses");
+  assert.equal(M.categorize(s, "VETERINAIRE DU PARC", -60), "animaux");
+});

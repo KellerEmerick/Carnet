@@ -10,16 +10,28 @@ const END_BAL_RE = /SOLDE (EN FIN|FINAL|CREDITEUR|DEBITEUR|AU)|NOUVEAU SOLDE|SIT
 const CAT_GUESS = {
   courses: ["HYPER/SUPERMARCHE", "HYPER SUPERMARCHE", "SUPERMARCHE", "ALIMENTATION", "COURSES", "GROCERIES"],
   sorties: ["BAR", "RESTAURANT", "RESTAURATION RAPIDE", "RESTAURANTS", "SORTIES", "RESTAURANTS ET SORTIES", "LOISIRS", "RESTAURANTS"],
-  transport: ["CARBURANT", "PEAGE ET STATIONNEMENT", "TRANSPORTS", "TRANSPORT", "ENTRETIEN DE VEHICULE", "TRANSPORTS EN COMMUN", "TRAIN", "AVION"],
+  transport: ["CARBURANT", "PEAGE ET STATIONNEMENT", "TRANSPORTS", "TRANSPORT", "TRANSPORTS EN COMMUN", "TRAIN", "AVION"],
+  voiture: ["ENTRETIEN DE VEHICULE", "ENTRETIEN VEHICULE", "AUTO ET MOTO"],
+  voyages: ["VOYAGES", "HOTELS", "VOYAGES ET VACANCES", "VACANCES", "TRAVEL"],
+  loisirs: ["CULTURE", "SPECTACLES", "LOISIRS ET CULTURE", "ENTERTAINMENT"],
+  maison: ["BRICOLAGE ET JARDINAGE", "MAISON", "BRICOLAGE", "JARDIN", "AMEUBLEMENT ET APPAREIL"],
+  beaute: ["COIFFEUR", "ESTHETIQUE", "BEAUTE", "SOINS ET BEAUTE", "COIFFEUR ET ESTHETIQUE"],
+  cadeaux: ["CADEAUX", "GIFTS"],
+  enfants: ["ENFANTS", "GARDE D'ENFANTS", "SCOLARITE ET ENFANTS"],
+  animaux: ["ANIMAUX", "ANIMAUX DE COMPAGNIE"],
+  education: ["EDUCATION", "FORMATION", "ETUDES"],
+  dons: ["DONS", "DONS ET CHARITES", "ASSOCIATIONS"],
+  frais: ["FRAIS BANCAIRES", "FRAIS BANCAIRES ET COTISATIONS", "FEE", "FEES", "COMMISSIONS"],
+  change: ["EXCHANGE", "CHANGE", "ECHANGE", "CHANGE DE DEVISES"],
   logement: ["LOYERS ET TRAITES", "LOYER", "HABITATION", "LOGEMENT"],
   energie: ["ENERGIE EAU, GAZ, ELECTRICITE, FIOUL", "ENERGIE", "EAU", "ELECTRICITE", "GAZ"],
   abonnements: ["INTERNET ET TELEPHONIE", "TELEPHONIE", "INTERNET", "ABONNEMENTS"],
   sante: ["PHARMACIE", "MUTUELLE", "SANTE", "MEDECIN"],
   sport: ["SPORT", "SPORT, GYM ET EQUIPEMENT"],
-  shopping: ["VETEMENTS ET CHAUSSURES", "SHOPPING", "HIGH-TECH/ELECTROMENAGER", "AMEUBLEMENT ET APPAREIL"],
+  shopping: ["VETEMENTS ET CHAUSSURES", "SHOPPING", "HIGH-TECH/ELECTROMENAGER"],
   assurances: ["ASSURANCES", "ASSURANCE"],
   impots: ["IMPOTS ET TAXES", "IMPOTS", "TAXES"],
-  retraits: ["RETRAIT D'ESPECES", "RETRAITS", "RETRAIT", "CASH"],
+  retraits: ["RETRAIT D'ESPECES", "RETRAITS", "RETRAIT", "CASH", "ATM"],
   epargne: ["LIVRETS", "EPARGNE", "PLACEMENT FINANCIER"],
   revenus: ["SALAIRES", "SALAIRE", "REVENUS", "AIDES ET ALLOCATIONS"],
   interne: ["VIREMENT INTERNE", "VIREMENTS INTERNES"],
@@ -54,7 +66,8 @@ function mapColumns(heads) {
   const product = find(/^(product|produit)$/i);
   const bal = find(/^(balance|solde)$/i);
   const sub = find(/sous.?cat/i), par = find(/^\s*cat[ée]gorie/i, /sous/i);
-  const cat = sub >= 0 && par >= 0 ? sub : par;
+  let cat = sub >= 0 && par >= 0 ? sub : par;
+  if (cat < 0) cat = find(/^type$/i); // Revolut : EXCHANGE, FEE, ATM…
   const mode = deb >= 0 && cre >= 0 && a < 0 ? "split" : a >= 0 ? "single" : deb >= 0 ? "split" : "single";
   return { d, l1, l2, a, deb, cre, fee, state, product, bal, cat, catParent: sub >= 0 ? par : -1, mode };
 }
