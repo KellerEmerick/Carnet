@@ -360,3 +360,7 @@ img, svg { -webkit-user-drag: none; }
 .legend.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 14px; }
 .legend.keys > span { flex: none; overflow: visible; white-space: nowrap; min-width: 0; }
 .legend.keys > span .num { color: var(--ink); font-weight: 600; }
+/* onglets principaux : pas d'en-tête fixe, et le grand titre un peu plus bas
+   (l'iPhone floute le haut de l'écran derrière l'heure : le titre n'est plus dedans) */
+.nav.flat { position: static; height: 24px; margin: 0; padding: 0; }
+.nav.flat::before, .nav.flat .small-title { display: none; }

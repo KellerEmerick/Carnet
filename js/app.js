@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.64";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.65";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -30,7 +30,7 @@ const me = () => PROFILES[S.profile];
 const noUnit = (s) => s.replace(/ €$/, "");
 
 function titlebar(title, { pre = "", acts = "", back = "" } = {}) {
-  return `<div class="nav">${back ? `<div class="left"><button class="back" data-a="back">${icon("chevl", 20, 2.6)}${esc(back)}</button></div>` : ""}<div class="small-title">${esc(title)}</div></div>
+  return `<div class="nav${back ? "" : " flat"}">${back ? `<div class="left"><button class="back" data-a="back">${icon("chevl", 20, 2.6)}${esc(back)}</button></div>` : ""}<div class="small-title">${esc(title)}</div></div>
     ${pre ? `<div class="pre">${pre}</div>` : ""}<div class="titlebar"><h1 class="large">${esc(title)}</h1><div class="acts">${acts}</div></div>`;
 }
 const avatarBtn = () => `<button class="circle glass" data-a="openPage" data-k="settings" aria-label="Réglages">${esc(me().name[0])}</button>`;
