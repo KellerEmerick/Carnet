@@ -21,9 +21,9 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/icon-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.73";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.74";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
-const BLUE = "#12808E", GREEN = "#2F9468", ORANGE = "#D08A3E", RED = "#C94A3C", INDIGO = "#6A6FA8";
+const BLUE = "#12808E", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
 const ui = { tab: "home", page: null, q: "", acc: "all", pIdx: null, jMonth: null, statsView: "trends", opsLimit: 150, diag: [] };
 const app = document.getElementById("app");
@@ -183,8 +183,8 @@ function screenHome() {
   const j = M.jointMonth(S);
   if (j.accs.length) {
     const r = j.budget ? j.spent / j.budget : 0;
-    h += hcard("#3A9D6E", "cart", "Courses · compte joint", monthLabel(todayStr().slice(0, 7)).split(" ")[0],
-      `<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">${kpi(noUnit(eur0(j.left)), "€ restants")}<span class="s num">sur ${eur0(j.budget)}</span></div>${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#3A9D6E")}`, `data-a="tab" data-k="joint"`);
+    h += hcard("#33A46E", "cart", "Courses · compte joint", monthLabel(todayStr().slice(0, 7)).split(" ")[0],
+      `<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">${kpi(noUnit(eur0(j.left)), "€ restants")}<span class="s num">sur ${eur0(j.budget)}</span></div>${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#33A46E")}`, `data-a="tab" data-k="joint"`);
   }
   // objectifs
   if (S.goals.length) {
@@ -195,7 +195,7 @@ function screenHome() {
   }
   const wait = (S.reimb || []).filter((r) => !r.done);
   if (wait.length) {
-    h += hcard("#3A9A8F", "back", "Remboursements attendus", eur0(wait.reduce((s, r) => s + r.a, 0)),
+    h += hcard("#33A194", "back", "Remboursements attendus", eur0(wait.reduce((s, r) => s + r.a, 0)),
       wait.slice(0, 3).map((r) => `<div class="mini"><span class="n">${esc(r.l)} <span>· depuis le ${longDate(r.d)}</span></span><span class="a pos">${signedEur(r.a)}</span></div>`).join(""), `data-a="openPage" data-k="reimb"`);
   }
   h += `<div style="height:12px"></div>` + section("", `<button class="row ind" data-a="applePay">${ic({ color: "#1C1C1E", icon: "card" })}<div class="main"><div class="t">Récupérer mes paiements Apple Pay</div>
@@ -284,7 +284,7 @@ function statsTrends() {
     <div style="display:flex;gap:14px;font-size:12px;margin-top:6px" class="muted"><span><b style="color:${GREEN}">●</b> Rentrées</span><span><b style="color:${BLUE}">●</b> Dépenses</span></div>`);
   // revenus
   const ps = M.primeStats(S);
-  h += hcard("#3A9A8F", "in", "Revenus moyens", "par mois", `<div class="mini"><span class="n">Salaire${S.features.primes ? " (primes comprises)" : ""}</span><span class="a">${eur0(tr.incBy.revenus)}</span></div>
+  h += hcard("#33A194", "in", "Revenus moyens", "par mois", `<div class="mini"><span class="n">Salaire${S.features.primes ? " (primes comprises)" : ""}</span><span class="a">${eur0(tr.incBy.revenus)}</span></div>
     ${S.features.primes && ps.list.length ? `<div class="mini"><span class="n"><span>dont primes nettes</span></span><span class="a">${eur0(ps.avg6)}</span></div>` : ""}
     <div class="mini"><span class="n">CAF et autres aides</span><span class="a">${eur0(tr.incBy.aides)}</span></div>
     ${tr.incBy.autre >= 1 ? `<div class="mini"><span class="n">Autres rentrées</span><span class="a">${eur0(tr.incBy.autre)}</span></div>` : ""}`);
@@ -305,7 +305,7 @@ function statsTrends() {
   if (mers.length) h += section("Où va ton argent", mers.map((x) => `<div class="row ind">${ic(cat(x.c))}<div class="main"><div class="t">${esc(prettyLabel(x.l))}</div><div class="s">${plural(x.n, "fois", "fois")} · ${NL}</div></div><div class="v">${eur0(x.total)}</div></div>`).join(""));
   // abonnements (maquette) : par mois, par an, et la liste
   const sub = M.subsSummary(S);
-  if (sub.list.length) h += hcard("#8A6BB0", "play", "Abonnements", `${sub.list.length} en cours`, `<div>${kpi(noUnit(eur0(sub.perMonth)), "€ / mois")}</div><div class="s" style="margin:2px 0 8px">soit ${eur0(sub.perYear)} par an</div>`
+  if (sub.list.length) h += hcard("#8965B6", "play", "Abonnements", `${sub.list.length} en cours`, `<div>${kpi(noUnit(eur0(sub.perMonth)), "€ / mois")}</div><div class="s" style="margin:2px 0 8px">soit ${eur0(sub.perYear)} par an</div>`
     + sub.list.slice(0, 8).map((f) => `<div class="mini" data-a="fixed" data-k="${esc(f.key)}" role="button" tabindex="0">${ic(cat(f.c), "sm")}<span class="n">${esc(f.name)}</span><span class="a">${eur(f.perMonth)}</span></div>`).join(""));
   // habitudes
   if (tr.wd.some((v) => v > 0)) {
@@ -325,7 +325,7 @@ function statsTrends() {
   // mis à part (notaire, travaux…) : une simple ligne, le détail dans une fiche
   if (tr.excTx.length || tr.bigTx.length) {
     const excSum = tr.excTx.reduce((x, t) => x - t.a, 0);
-    h += section("", `<button class="row ind" data-a="excSheet">${ic({ color: "#8A78C2", icon: "star" })}<div class="main"><div class="t">Mis à part</div><div class="s">${tr.excTx.length ? `Notaire, travaux… · ${tr.excTx.length}` : ""}${tr.bigTx.length ? `${tr.excTx.length ? " · " : ""}${tr.bigTx.length} à vérifier` : ""}</div></div><div class="v">${tr.excTx.length ? eur0(excSum) : ""}</div>${chev}</button>`);
+    h += section("", `<button class="row ind" data-a="excSheet">${ic({ color: "#8772C8", icon: "star" })}<div class="main"><div class="t">Mis à part</div><div class="s">${tr.excTx.length ? `Notaire, travaux… · ${tr.excTx.length}` : ""}${tr.bigTx.length ? `${tr.excTx.length ? " · " : ""}${tr.bigTx.length} à vérifier` : ""}</div></div><div class="v">${tr.excTx.length ? eur0(excSum) : ""}</div>${chev}</button>`);
   }
   return h + tools();
 }
@@ -336,7 +336,7 @@ function tools() {
     ["sim", "calc", ORANGE, "Simulateur", "Combien de temps pour… / combien il me restera si…"],
     ...(S.features.primes ? [["primes", "star", GREEN, "Mes primes", "Montant brut chaque mois, net calculé"]] : []),
     ["bilans", "doc", BLUE, "Bilans des mois passés", "Un résumé à chaque paie"],
-    ["reimb", "back", "#3A9A8F", "Remboursements attendus", "Mutuelle, notes de frais, prêt à un ami"],
+    ["reimb", "back", "#33A194", "Remboursements attendus", "Mutuelle, notes de frais, prêt à un ami"],
   ].map(([k, ico, c, t, s]) => `<button class="row ind" data-a="${k === "sim" ? "simulator" : "openPage"}" data-k="${k}">${ic({ color: c, icon: ico })}<div class="main"><div class="t">${t}</div><div class="s">${esc(s)}</div></div>${chev}</button>`).join(""));
 }
 
@@ -348,19 +348,19 @@ function screenJoint() {
   const addBtns = `<div class="section" style="display:flex;gap:10px"><button class="btn tinted" style="flex:1" data-a="jointAdd" data-k="out">${icon("minus", 18, 2.6)} Dépense</button>
     <button class="btn tinted" style="flex:1" data-a="jointAdd" data-k="in">${icon("plus", 18, 2.6)} Entrée</button></div>`;
   if (!j.accs.length) {
-    return h + `<div class="empty"><span class="ic" style="--c:#3A9D6E">${icon("cart")}</span><h3>Pas encore de compte joint</h3><p>Ajoute vos dépenses et vos versements à la main, ou importe le relevé du compte joint (type « Compte joint »).</p></div>
+    return h + `<div class="empty"><span class="ic" style="--c:#33A46E">${icon("cart")}</span><h3>Pas encore de compte joint</h3><p>Ajoute vos dépenses et vos versements à la main, ou importe le relevé du compte joint (type « Compte joint »).</p></div>
       ${addBtns}<div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer un relevé</button></div>`;
   }
   h += `<div class="stepper"><button class="iconbtn" data-a="jMonth" data-k="-1" aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button><div class="ttl">${monthLabel(month)}</div>
     <button class="iconbtn" data-a="jMonth" data-k="1" aria-label="Mois suivant" ${month >= todayStr().slice(0, 7) ? "disabled style='opacity:.3'" : ""}>${icon("chev", 18, 2.6)}</button></div>`;
   const r = j.budget ? j.spent / j.budget : 0;
   h += `<div class="sum"><div class="lbl">Reste pour les courses</div><div class="big ${j.left < 0 ? "bad" : ""}">${eur0(j.left)}</div>
-    <div class="per num">${eur0(j.spent)} dépensés sur <b>${eur0(j.budget)}</b></div><div style="margin-top:12px">${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#3A9D6E")}</div></div>`;
+    <div class="per num">${eur0(j.spent)} dépensés sur <b>${eur0(j.budget)}</b></div><div style="margin-top:12px">${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#33A46E")}</div></div>`;
   h += addBtns;
   const outs = j.tx.filter((t) => t.a < 0);
   h += outs.length ? section("Courses du mois", outs.map(jointRow).join("")) : `<div class="empty"><p>Aucune dépense ce mois-ci.</p></div>`;
   const ins = j.tx.filter((t) => t.a > 0);
-  h += hcard("#3A9D6E", "in", "Versements du mois", eur0(j.inn), ins.length ? ins.map((t) => { const who = t.who ? PROFILES[t.who].name : firstName(t.l); return `<div class="mini" ${t.src === "main" ? `data-a="jointEdit" data-id="${t.id}" role="button" tabindex="0"` : ""}><span class="ic sm round" style="--c:${/ANAIS/.test(norm(who)) ? "#C46A7E" : BLUE}">${esc((who[0] || "?").toUpperCase())}</span><span class="n">${esc(who)} <span>· ${shortDay(t.d)}</span></span><span class="a pos">${signedEur(t.a)}</span></div>`; }).join("") : `<div class="s">Aucun versement ce mois-ci.</div>`);
+  h += hcard("#33A46E", "in", "Versements du mois", eur0(j.inn), ins.length ? ins.map((t) => { const who = t.who ? PROFILES[t.who].name : firstName(t.l); return `<div class="mini" ${t.src === "main" ? `data-a="jointEdit" data-id="${t.id}" role="button" tabindex="0"` : ""}><span class="ic sm round" style="--c:${/ANAIS/.test(norm(who)) ? "#CB637A" : BLUE}">${esc((who[0] || "?").toUpperCase())}</span><span class="n">${esc(who)} <span>· ${shortDay(t.d)}</span></span><span class="a pos">${signedEur(t.a)}</span></div>`; }).join("") : `<div class="s">Aucun versement ce mois-ci.</div>`);
   h += `<p class="foot" style="margin-bottom:24px">Bientôt : quand l’un de vous importe le relevé du joint, l’app de l’autre se mettra à jour toute seule.</p>`;
   return h;
 }
@@ -423,8 +423,8 @@ function screenPatrimoine() {
     <div style="display:flex;justify-content:space-between;margin:0 18px 18px" class="s">${[hist[0], hist[Math.floor(hist.length / 2)], hist[hist.length - 1]].map(([mm]) => `<span>${MONTHS_S[+mm.slice(5, 7) - 1]}</span>`).join("")}</div>`;
   else h += `<div style="height:10px"></div>`;
   // ordre fixe : épargne, actions, puis espèces (dans chaque groupe, du plus gros au plus petit)
-  const groups = [["livret", "Épargne", "coins", BLUE], ["invest", "Actions et placements", "trend", GREEN], ["especes", "Espèces", "cash", "#3A9D6E"]];
-  groups.push(["credit", "Prêt immobilier", "key", "#5B6C9A"]);
+  const groups = [["livret", "Épargne", "coins", BLUE], ["invest", "Actions et placements", "trend", GREEN], ["especes", "Espèces", "cash", "#33A46E"]];
+  groups.push(["credit", "Prêt immobilier", "key", "#5569A0"]);
   for (const [type, label, ico, color] of groups) {
     if (type === "credit") {
       for (const r of nw.rows.filter((x) => x.acc.type === "credit")) h += loanCard(r.acc);
@@ -452,8 +452,8 @@ function screenPatrimoine() {
   h += `<div class="section"><div class="section-h"><span class="cap">Ajouter</span></div><div class="addgrid">
     <button data-a="newSaving">${ic({ color: BLUE, icon: "coins" }, "round")}<span>Poche Revolut ou livret</span></button>
     <button data-a="newPortfolio">${ic({ color: GREEN, icon: "trend" }, "round")}<span>Actions</span></button>
-    <button data-a="newPocket">${ic({ color: "#3A9D6E", icon: "cash" }, "round")}<span>Espèces</span></button>
-    <button data-a="newLoan">${ic({ color: "#5B6C9A", icon: "key" }, "round")}<span>Prêt immo</span></button></div></div>`;
+    <button data-a="newPocket">${ic({ color: "#33A46E", icon: "cash" }, "round")}<span>Espèces</span></button>
+    <button data-a="newLoan">${ic({ color: "#5569A0", icon: "key" }, "round")}<span>Prêt immo</span></button></div></div>`;
   const hid = S.accounts.filter((a) => a.hidden && !a.closed);
   if (hid.length) h += `<p class="foot" style="margin:0 20px 18px">Pas comptés ici : ${hid.map((a) => esc(a.name)).join(", ")}. Réglages → Comptes pour les remettre.</p>`;
   return h;
@@ -1203,7 +1203,7 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
       <div class="field"><label>Durée</label><input name="pyears${i}" inputmode="decimal" value="${p.months ? Math.round((p.months / 12) * 100) / 100 : ""}" placeholder="25"><span class="muted">ans</span></div>
       <div class="field"><label>1re échéance</label><input name="pstart${i}" type="date" value="${p.start || ""}"></div>
       ${p.crd ? "" : `<div class="field"><label>Mensualité</label><input name="ppay${i}" inputmode="decimal" value="${p.payFixed || ""}" placeholder="calculée"><span class="muted">€</span></div>`}
-      ${parts.length > 1 ? `<button class="row" data-a="loanDelPart" data-id="${a.id}" data-k="${i}"><div class="main" style="color:var(--red, #C94A3C)">Retirer ce prêt</div></button>` : ""}`,
+      ${parts.length > 1 ? `<button class="row" data-a="loanDelPart" data-id="${a.id}" data-k="${i}"><div class="main" style="color:var(--red, #D34232)">Retirer ce prêt</div></button>` : ""}`,
       { foot: p.crd ? "Lu dans le tableau d’amortissement : le restant dû suit exactement celui de la banque." : "" })).join("");
     if (!isNew) body += `<div class="section"><button class="btn tinted" data-a="loanAddPart" data-id="${a.id}">${icon("plus", 20)} Ajouter un autre prêt</button>
       <button class="btn tinted" style="margin-top:10px" data-a="loanPdf" data-id="${a.id}">${icon("down", 20)} Importer les tableaux d’amortissement (PDF)</button>
@@ -1319,12 +1319,12 @@ A.loanPdf = async (d) => {
 function loanCard(a, click = true) {
   const ls = a.loan && M.loanStatus(a.loan);
   const yl = Math.floor(ls ? ls.left / 12 : 0), ml = ls ? ls.left % 12 : 0;
-  const inner = ls ? `${kpi(eur0(ls.crd), "à rembourser")}${bar(ls.pct, "#5B6C9A")}
+  const inner = ls ? `${kpi(eur0(ls.crd), "à rembourser")}${bar(ls.pct, "#5569A0")}
     <div class="s" style="margin-top:6px;display:flex;justify-content:space-between"><span>${eur0(ls.payment)} par mois</span><span>fini en ${monthLabel(ls.end).toLowerCase()}</span></div>
     <div class="s" style="margin-top:2px">Encore ${yl ? plural(yl, "an") : ""}${yl && ml ? " et " : ""}${ml ? ml + " mois" : ""}</div>
     ${ls.parts && ls.parts.length > 1 ? `<div style="margin-top:8px;border-top:.5px solid var(--sep);padding-top:6px">${ls.parts.map((p) => `<div class="mini" style="font-size:13px;padding:3px 0"><span class="n">${esc(p.name)} <span>· ${eur(p.payment)}/mois</span></span><span class="a num">${eur0(p.crd)}</span></div>`).join("")}</div>` : ""}`
     : `<div class="s">Indique le montant emprunté, le taux, la durée et la 1re échéance.</div>`;
-  return hcard("#5B6C9A", "key", a.name, "", inner, click ? `data-a="account" data-id="${a.id}"` : "");
+  return hcard("#5569A0", "key", a.name, "", inner, click ? `data-a="account" data-id="${a.id}"` : "");
 }
 function payInSheet() {
   const pc = M.payCountdown(S), sal = M.salaryInfo(S);
@@ -1843,7 +1843,7 @@ function screenSMois() {
   h += `<div class="section"><button class="btn big-add" data-a="sLine" data-k="exp">${icon("plus", 22, 2.6)} Ajouter une dépense</button></div>`;
   // barre : où part la paie
   if (r.income > 0) {
-    const seg = [[r.charges, "#5B6C9A", "Charges"], [r.save, BLUE, "Épargne"], [r.expOther, ORANGE, "Dépenses"], [Math.max(0, r.left), GREEN, "Pour vivre"]].filter((x) => x[0] > 0);
+    const seg = [[r.charges, "#5569A0", "Charges"], [r.save, BLUE, "Épargne"], [r.expOther, ORANGE, "Dépenses"], [Math.max(0, r.left), GREEN, "Pour vivre"]].filter((x) => x[0] > 0);
     const tot = Math.max(r.income, seg.reduce((s, x) => s + x[0], 0));
     h += `<div class="hc"><div class="split">${seg.map(([v, c]) => `<i style="flex:${v / tot};background:${c}"></i>`).join("")}</div>
       <div class="legend keys">${seg.map(([v, c, l]) => `<span><b style="color:${c}">●</b> ${l} <span class="num">${eur0(v)}</span></span>`).join("")}</div></div>`;
@@ -2180,6 +2180,13 @@ function migrate(s) {
     const walk = (o) => { if (!o || typeof o !== "object") return; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) && CM[v.toUpperCase()]) o[k] = CM[v.toUpperCase()]; else if (typeof v === "object" && k !== "tx") walk(v); } };
     walk(s.categories); walk(s.accounts); walk(s.simple); walk(s.charges); walk(s.goals);
     s.mig072 = 1;
+  }
+  if (!s.mig073) {
+    // 0.74 : mêmes tons, un peu plus vifs
+    const CM = {"#3A9D6E":"#33A46E","#2F9468":"#289B69","#52C08E":"#4AC88F","#8DB35A":"#8EBA53","#4E7A64":"#4A7E64","#3C8DB5":"#3490BD","#7DB8CF":"#77BBD5","#5FB3AC":"#58BAB1","#2A9D94":"#22A59B","#3A9A8F":"#33A194","#2F5577":"#2A557C","#3B4F72":"#374E76","#5B6C9A":"#5569A0","#6A6FA8":"#656AAD","#8A6BB0":"#8965B6","#8A78C2":"#8772C8","#7A6496":"#795F9B","#C46A7E":"#CB637A","#C9636F":"#D05C69","#C85868":"#D05062","#C9553F":"#D24F36","#C94A3C":"#D34232","#E06D5C":"#E96753","#D9826A":"#E07E63","#D08A3E":"#DA8A34","#C9772E":"#D37624","#E4A15C":"#EDA153","#C99A3E":"#D29D35","#D9B44A":"#E2B941","#A97A52":"#B0794B"};
+    const walk = (o) => { if (!o || typeof o !== "object") return; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) && CM[v.toUpperCase()]) o[k] = CM[v.toUpperCase()]; else if (typeof v === "object" && k !== "tx") walk(v); } };
+    walk(s.categories); walk(s.accounts); walk(s.simple); walk(s.charges); walk(s.goals);
+    s.mig073 = 1;
   }
   if (!s.mig053) {
     // 0.53 : CAF (prime d'activité) versée par trimestre depuis novembre 2026 → à redemander en février, mai, août…

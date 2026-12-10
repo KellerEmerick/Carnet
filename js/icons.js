@@ -107,8 +107,8 @@ export const CAT_ICONS = [
   "house", "sofa", "hammer", "wrench", "bolt", "plug", "wifi", "phone", "tv",
   "play", "film", "ticket", "music", "game", "book", "grad", "palette", "camera", "dice",
   "briefcase", "shield", "doc", "bank", "percent", "trend", "coins", "key", "cash", "card", "currency", "swap", "handheart", "in", "star", "dots"];
-export const CAT_COLORS = ["#3A9D6E", "#3C8DB5", "#12808E", "#6A6FA8", "#8A6BB0", "#C46A7E", "#C9553F", "#D08A3E", "#C99A3E", "#A97A52", "#2A9D94", "#7C7C84",
-  "#D9B44A", "#8DB35A", "#5FB3AC", "#7DB8CF", "#2F5577", "#7A6496", "#C85868", "#D9826A", "#C7A27C", "#5E7387", "#2C3E50", "#4E7A64"];
+export const CAT_COLORS = ["#33A46E", "#3490BD", "#12808E", "#656AAD", "#8965B6", "#CB637A", "#D24F36", "#DA8A34", "#D29D35", "#B0794B", "#22A59B", "#7C7C84",
+  "#E2B941", "#8EBA53", "#58BAB1", "#77BBD5", "#2A557C", "#795F9B", "#D05062", "#E07E63", "#C7A27C", "#5E7387", "#2C3E50", "#4A7E64"];
 
 export function icon(name, size = 22, sw = 2, color = "currentColor") {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.dots}</svg>`;
