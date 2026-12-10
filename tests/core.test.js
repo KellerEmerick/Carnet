@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readBankFile, parseAmount, parseDate } from "../js/parse.js";
 import { analyse } from "../js/importer.js";
-import { emptyState } from "../js/defaults.js";
+import { emptyState, defaultCategories, defaultRules } from "../js/defaults.js";
 import * as M from "../js/model.js";
 
 const fx = (n) => readFileSync(new URL("./fixtures/" + n, import.meta.url));
@@ -284,4 +284,17 @@ test("Wero et virements à moi-même = transferts", () => {
   assert.equal(M.categorize(S, "Virement à : ANAIS DUPONT & EMERICK MARTIN", -100), "versjoint");
   assert.equal(M.categorize(S, "WERO JEAN DUPONT", -15), "wero");
   assert.equal(M.categorize(S, "CB EMERICK BURGER", -15), "autre");
+});
+
+test("notaire = exceptionnel, hors dépenses de vie", () => {
+  const s = emptyState();
+  s.categories = defaultCategories(); s.rules = defaultRules();
+  assert.equal(M.categorize(s, "VIR SEPA SCP DUPONT ET ASSOCIES", -3400), "exceptionnel");
+  assert.equal(M.categorize(s, "PRLV OFFICE NOTARIAL DE LYON", -800), "exceptionnel");
+  assert.notEqual(M.categorize(s, "CB SCP MEDECINS", -25), "exceptionnel");
+  const a = M.createAccount(s, { name: "CE" });
+  M.importTx(s, a, { tx: [{ d: "2026-11-03", l: "VIR SEPA SCP DUPONT", a: -3400 }, { d: "2026-11-04", l: "CB CARREFOUR", a: -50 }] });
+  const t = M.totals(s, { start: "2026-11-01", end: "2026-11-30" });
+  assert.equal(t.out, 50); assert.equal(t.exc, 3400);
+  assert.equal(M.trends(s, "2026-12-08", 1).past.length, 1);
 });

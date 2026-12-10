@@ -4,7 +4,7 @@ import {
   norm, uid, kwRe, todayStr, addDays, daysBetween, shiftMonth, dayInMonth, monthLabel, longDate,
   median, merchantKey, suggestKeyword, MONTHS_S,
 } from "./util.js";
-import { SAVE_REAL, NEUTRAL, PROFILES } from "./defaults.js";
+import { SAVE_REAL, NEUTRAL, PROFILES, EXCEPTIONAL } from "./defaults.js";
 import { bankCategory } from "./importer.js";
 
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -33,7 +33,9 @@ export function categorize(state, label, amount, bankCat = "") {
   const L = norm(label), ids = new Set(state.categories.map((c) => c.id));
   const self = selfTransfer(state, label, amount);
   if (self && ids.has(self)) return self;
-  for (const [rx, c] of compiled(state)) if (ids.has(c) && rx.test(L)) return c;
+  // « SCP » + gros montant = office notarial (ou huissier, avocat) : achat ponctuel
+  if (ids.has("exceptionnel") && amount <= -500 && /(^|[^A-Z0-9])SCP([^A-Z0-9]|$)/.test(L)) return "exceptionnel";
+  for (const [rx, c] of compiled(state)) if (ids.has(c) && rx.test(L) && !(c === "exceptionnel" && amount > -100)) return c;
   const g = bankCat && bankCategory(bankCat);
   if (g && ids.has(g)) return g;
   return amount > 0 ? "revenus" : "autre";
@@ -273,15 +275,16 @@ export function periodOps(state, p, until) {
 }
 
 export function totals(state, p, until) {
-  let inc = 0, out = 0, sav = 0;
+  let inc = 0, out = 0, sav = 0, exc = 0;
   const byCat = {};
   for (const t of periodOps(state, p, until)) {
     if (SAVE_REAL.includes(t.c)) { sav -= t.a; continue; }
+    if (EXCEPTIONAL.includes(t.c)) { exc -= t.a; continue; }
     if (isIncome(state, t)) { inc += t.a; continue; }
     out -= t.a;
     byCat[t.c] = (byCat[t.c] || 0) - t.a;
   }
-  return { inc: r2(inc), out: r2(out), sav: r2(sav), byCat };
+  return { inc: r2(inc), out: r2(out), sav: r2(sav), exc: r2(exc), byCat };
 }
 
 // ---------------------------------------------------------------- charges fixes (reprise de Carnet)
@@ -444,7 +447,7 @@ export function payCountdown(state, today = todayStr()) {
   const p = currentPeriod(state, today) || { start: today.slice(0, 8) + "01", end: today };
   const key = p.start, got = state.payIn && state.payIn[key];
   const t = totals(state, p, today);
-  return { key, got: got || 0, set: got != null, spent: t.out, saved: Math.max(0, t.sav), left: r2((got || 0) - t.out - Math.max(0, t.sav)), period: p };
+  return { key, got: got || 0, set: got != null, spent: t.out, saved: Math.max(0, t.sav), left: r2((got || 0) - t.out - t.exc - Math.max(0, t.sav)), period: p };
 }
 
 export function loanStatus(loan, today = todayStr()) {
@@ -468,8 +471,8 @@ export function pastPeriods(state, n = 6, today = todayStr()) {
   return ps.slice(-n).map((p) => ({ ...p, t: totals(state, p) }));
 }
 
-export function trends(state, today = todayStr()) {
-  const past = pastPeriods(state, 6, today);
+export function trends(state, today = todayStr(), nMonths = 6) {
+  const past = pastPeriods(state, nMonths, today);
   const cur = currentMonth(state, today);
   const curT = cur ? totals(state, cur) : null;
   const n = past.length || 1;
@@ -487,7 +490,11 @@ export function trends(state, today = todayStr()) {
   // commerçants (6 derniers mois)
   const from = past.length ? past[0].start : addDays(today, -180);
   const ids = personalIds(state);
-  const spend = state.tx.filter((t) => ids.has(t.acc) && t.d >= from && t.a < 0 && !["interne", "change", "dd", ...SAVE_REAL].includes(t.c));
+  const spend = state.tx.filter((t) => ids.has(t.acc) && t.d >= from && t.a < 0 && !["interne", "change", "dd", ...SAVE_REAL, ...EXCEPTIONAL].includes(t.c));
+  // mis à part (notaire, travaux…) et grosses dépenses qu'on pourrait mettre à part
+  const allOut = state.tx.filter((t) => ids.has(t.acc) && t.d >= from && t.a < 0);
+  const excTx = allOut.filter((t) => EXCEPTIONAL.includes(t.c)).sort((a, b) => a.a - b.a);
+  const bigTx = spend.filter((t) => t.a <= -1000 && !["credit", "versjoint", "logement"].includes(t.c)).sort((a, b) => a.a - b.a).slice(0, 5);
   const mer = {};
   for (const t of spend) { const k = merchantKey(t.l); const m = (mer[k] = mer[k] || { k, n: 0, total: 0, c: t.c, l: t.l }); m.n++; m.total -= t.a; }
   const merchants = Object.values(mer).sort((a, b) => b.total - a.total).slice(0, 5).map((m) => ({ ...m, total: r2(m.total) }));
@@ -496,14 +503,14 @@ export function trends(state, today = todayStr()) {
   for (const t of spend) wd[(new Date(t.d + "T12:00").getDay() + 6) % 7] -= t.a;
   // jour par jour (période en cours)
   const days = {};
-  if (cur) for (const t of periodOps(state, cur)) if (t.a < 0 && !SAVE_REAL.includes(t.c)) days[t.d] = (days[t.d] || 0) - t.a;
+  if (cur) for (const t of periodOps(state, cur)) if (t.a < 0 && !SAVE_REAL.includes(t.c) && !EXCEPTIONAL.includes(t.c)) days[t.d] = (days[t.d] || 0) - t.a;
   // année en cours vs précédente, à la même date
   const y = +today.slice(0, 4), md = today.slice(4);
-  const yearSum = (yy) => -state.tx.filter((t) => ids.has(t.acc) && t.a < 0 && !["interne", "change", "dd", ...SAVE_REAL].includes(t.c) && t.d >= yy + "-01-01" && t.d <= yy + md).reduce((s, t) => s + t.a, 0);
+  const yearSum = (yy) => -state.tx.filter((t) => ids.has(t.acc) && t.a < 0 && !["interne", "change", "dd", ...SAVE_REAL, ...EXCEPTIONAL].includes(t.c) && t.d >= yy + "-01-01" && t.d <= yy + md).reduce((s, t) => s + t.a, 0);
   const year = { cur: r2(yearSum(y)), prev: r2(yearSum(y - 1)) };
   // épargne de l'année
   const yearSaved = r2(months(state, today).filter((p) => p.start.slice(0, 4) === String(y) && p.end < today).reduce((s, p) => { const t = totals(state, p); return s + t.inc - t.out; }, 0));
-  return { past, cur, curT, avgOut, avgInc, avgSav, cats, incBy, merchants, wd, days, year, yearSaved,
+  return { past, cur, curT, avgOut, avgInc, avgSav, cats, incBy, merchants, wd, days, year, yearSaved, excTx, bigTx, from,
     rate: avgInc ? Math.round(((avgInc - avgOut) / avgInc) * 100) : 0 };
 }
 

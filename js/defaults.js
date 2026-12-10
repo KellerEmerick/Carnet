@@ -10,6 +10,8 @@ export const DD_KW = ["DEBIT DIFFERE", "CARTE DIFFERE", "DIFFERE CARTE", "CB DIF
 export const SAVE_REAL = ["epargne", "placements"];
 /** Ni dépense ni revenu : argent qui bouge entre mes comptes ou d'une devise à l'autre. */
 export const NEUTRAL = ["interne", "change"];
+/** Dépenses exceptionnelles : comptent dans le solde, pas dans les dépenses de vie. */
+export const EXCEPTIONAL = ["exceptionnel"];
 
 const CATS = [
   ["courses", "Courses", "#2DB24F", "cart"], ["sorties", "Restos et sorties", "#F2386B", "fork"], ["transport", "Transport", "#1A9BD8", "car"],
@@ -21,6 +23,7 @@ const CATS = [
   ["enfants", "Enfants", "#FFCC00", "baby"], ["animaux", "Animaux", "#9BC53D", "paw"],
   ["education", "Études et formation", "#1E4E8C", "grad"], ["jeux", "Jeux et paris", "#4E7A5E", "dice"],
   ["dons", "Dons", "#E5487F", "handheart"],
+  ["exceptionnel", "Exceptionnel (notaire, travaux…)", "#8E6CEF", "star"],
   ["assurances", "Assurances", "#5E7387", "shield"], ["impots", "Impôts", "#7C7C84", "doc"], ["retraits", "Retraits", "#B07A45", "cash"],
   ["virements", "Virements", "#64C8F5", "swap"], ["wero", "Wero", "#FFCC00", "phone"],
   ["frais", "Frais bancaires", "#8E7F6F", "bank"], ["change", "Change de devise", "#5AC8C0", "currency"],
@@ -31,6 +34,8 @@ const CATS = [
 ];
 
 const R = {
+  // gros achats ponctuels : pas des dépenses de vie (sortis des moyennes et des budgets)
+  exceptionnel: ["NOTAIRE", "NOTAIRES", "NOTARIAL", "NOTARIALE", "OFFICE NOTARIAL", "ETUDE NOTARIALE", "FRAIS D'ACTE", "DROITS DE MUTATION"],
   sorties: ["UBER EATS", "DELIVEROO", "JUST EAT", "RESTAURANT", "RESTO", "MCDONALD", "MCDONALDS", "MC DONALD", "BURGER KING",
     "KFC", "AUTOGRILL", "BRASSERIE", "CAFE", "SUSHI", "PIZZA", "PIZZERIA", "CINEMA", "PATHE", "UGC", "BAR"],
   courses: ["CARREFOUR", "LECLERC", "AUCHAN", "LIDL", "INTERMARCHE", "MONOPRIX", "FRANPRIX", "CASINO", "SUPER U", "HYPER U",
@@ -93,7 +98,7 @@ export const MOVE_RULES = [
   ["REVOLUT DIGITAL ASSETS", "epargne"], ["RECHARGE SUR APPLE PAY", "interne"], ["RECHARGE VIA", "interne"], ["CB REVOLUT", "interne"], ["VIREMENT INTERNE", "interne"], ["VIR INTERNE", "interne"], ["FLEXIBLE CASH FUNDS", "epargne"], ["COINBASE", "epargne"],
 ];
 export function defaultRules() {
-  const order = ["wero", "change", "voyages", "loisirs", "maison", "voiture", "beaute", "cadeaux", "enfants", "animaux", "education", "jeux", "dons",
+  const order = ["exceptionnel", "wero", "change", "voyages", "loisirs", "maison", "voiture", "beaute", "cadeaux", "enfants", "animaux", "education", "jeux", "dons",
     "sorties", "courses", "logement", "energie", "transport", "abonnements", "sante", "shopping",
     "assurances", "impots", "retraits", "versjoint", "credit", "epargne", "aides", "revenus", "frais", "virements"];
   const rules = MOVE_RULES.map(([kw, cat]) => ({ kw, cat }));

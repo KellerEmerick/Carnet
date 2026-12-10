@@ -326,3 +326,6 @@ img, svg { -webkit-user-drag: none; }
 .addgrid button:active { transform: scale(.96); }
 .addgrid .ic { width: 36px; height: 36px; border-radius: 18px; }
 .hc .s { font-size: 13px; color: var(--ink2); line-height: 1.35; }
+.chip { border: 0; background: var(--card); color: inherit; border-radius: 16px; padding: 7px 14px; font-size: 14px; font-weight: 600; white-space: nowrap; min-height: 34px; }
+.chip.on { background: var(--accent); color: #fff; }
+.mini .chip { padding: 5px 10px; min-height: 30px; font-size: 13px; background: var(--fill); color: var(--accent); }

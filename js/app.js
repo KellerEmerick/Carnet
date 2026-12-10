@@ -1,7 +1,7 @@
 // Interface : écrans, feuilles modales, actions.
 import {
   esc, eur, eur0, signedEur, todayStr, addDays, relDay, longDate, monthLabel, shiftMonth, plural, norm, uid,
-  suggestKeyword, prettyLabel, fmtDate, daysBetween, MONTHS_S,
+  suggestKeyword, prettyLabel, fmtDate, daysBetween, MONTHS_S, merchantKey,
 } from "./util.js";
 import { PROFILES, ACCOUNT_TYPES, defaultCategories, defaultRules, NEW_CATS_017, ruleKw, MOVE_RULES } from "./defaults.js";
 import { readBankFile, parseAmount } from "./parse.js";
@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.31";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.32";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -269,12 +269,14 @@ function statsBudget(ps) {
   return h + tools();
 }
 
+const TR_N = [[1, "Dernier mois"], [3, "3 mois"], [6, "6 mois"], [12, "1 an"]];
 function statsTrends() {
-  const tr = M.trends(S);
-  let h = "";
+  const N = ui.trN || 6, NL = N === 1 ? "dernier mois" : N === 12 ? "1 an" : N + " mois";
+  const tr = M.trends(S, todayStr(), N);
+  let h = `<div class="chips" style="display:flex;gap:8px;margin:0 16px 14px;overflow-x:auto">${TR_N.map(([n, l]) => `<button class="chip ${n === N ? "on" : ""}" data-a="trN" data-k="${n}">${l}</button>`).join("")}</div>`;
   const curOut = tr.curT ? tr.curT.out : 0;
   const diff = tr.avgOut ? Math.round(((curOut - tr.avgOut) / tr.avgOut) * 100) : 0;
-  h += `<div class="sum"><div class="lbl">Dépenses moyennes · ${plural(tr.past.length || 0, "mois", "mois")}</div>
+  h += `<div class="sum"><div class="lbl">${N === 1 ? `Dépenses de ${esc((tr.past[0] || {}).title || "")}`.toLowerCase().replace(/^d/, "D") : `Dépenses moyennes · ${NL}`}</div>
     <div><span class="big">${eur0(tr.avgOut)}</span><span class="muted" style="font-size:17px;font-weight:500"> / mois</span></div>
     <div class="per">${tr.cur ? esc(tr.cur.title) + " en cours : " : ""}<b class="num ${diff <= 0 ? "pos" : "bad"}">${eur0(curOut)}, ${Math.abs(diff)} % de ${diff <= 0 ? "moins" : "plus"}</b></div></div>`;
   // mois par mois + moyenne
@@ -285,9 +287,16 @@ function statsTrends() {
     <div class="bars" style="--c:${BLUE}">${items.map((x) => `<div class="b on"><div style="height:${H}px;display:flex;align-items:flex-end"><i style="width:24px;height:${Math.max(3, (x.v / max) * H)}px;border-radius:6px;${x.cur ? "opacity:.45" : ""}"></i></div><span>${esc(x.l)}</span></div>`).join("")}</div>
     ${tr.avgOut ? `<div style="position:absolute;left:0;right:0;top:${H - (tr.avgOut / max) * H}px;border-top:1.5px dashed ${ORANGE}"></div>` : ""}</div>
     <div style="font-size:12px;color:${ORANGE};font-weight:600;margin-top:8px">- - - moyenne ${eur0(tr.avgOut)} · mois en cours en clair</div></div>`;
+  // mis à part : notaire, travaux… (pas des dépenses de vie)
+  if (tr.excTx.length || tr.bigTx.length) {
+    const excSum = tr.excTx.reduce((x, t) => x - t.a, 0);
+    h += hcard("#8E6CEF", "star", "Mis à part", tr.excTx.length ? eur0(excSum) : "",
+      (tr.excTx.length ? `<div class="s" style="margin-bottom:6px">Pas comptées dans tes dépenses de vie ci-dessus.</div>` + tr.excTx.slice(0, 5).map((t) => `<div class="mini" data-a="tx" data-id="${t.id}" role="button" tabindex="0"><span class="n">${esc(prettyLabel(t.l))} <span>· ${fmtDate(t.d)}</span></span><span class="a">${signedEur(t.a, 0)}</span></div>`).join("") : "")
+      + (tr.bigTx.length ? `<div class="s" style="margin:${tr.excTx.length ? 10 : 0}px 0 4px">Grosses dépenses : achat ponctuel ? Touche « À part » pour les sortir des moyennes.</div>` + tr.bigTx.map((t) => `<div class="mini"><span class="n" data-a="tx" data-id="${t.id}" role="button">${esc(prettyLabel(t.l))} <span>· ${fmtDate(t.d)}</span></span><span class="a">${signedEur(t.a, 0)}</span><button class="chip" style="margin-left:6px" data-a="setExc" data-id="${t.id}">À part</button></div>`).join("") : ""));
+  }
   // épargne
   const m = Math.max(1, ...tr.past.map((x) => Math.max(x.t.inc, x.t.out)));
-  h += hcard(GREEN, "coins", "Ce que tu mets de côté", "6 mois", `<div style="display:flex;justify-content:space-between;align-items:flex-end">${kpi(String(Math.max(0, tr.rate)), "% de tes revenus")}
+  h += hcard(GREEN, "coins", "Ce que tu mets de côté", NL, `<div style="display:flex;justify-content:space-between;align-items:flex-end">${kpi(String(Math.max(0, tr.rate)), "% de tes revenus")}
     <div class="s num" style="text-align:right">${eur0(tr.yearSaved)} épargnés<br>en ${todayStr().slice(0, 4)}</div></div>
     <div class="bars" style="margin-top:10px">${tr.past.map((p) => `<div class="b"><div style="height:70px;display:flex;align-items:flex-end;gap:3px"><i style="width:10px;height:${(p.t.inc / m) * 70}px;background:${GREEN}"></i><i style="width:10px;height:${(p.t.out / m) * 70}px;background:${BLUE}"></i></div><span>${esc(p.short)}</span></div>`).join("")}</div>
     <div style="display:flex;gap:14px;font-size:12px;margin-top:6px" class="muted"><span><b style="color:${GREEN}">●</b> Rentrées</span><span><b style="color:${BLUE}">●</b> Dépenses</span></div>`);
@@ -316,7 +325,7 @@ function statsTrends() {
   if (tr.wd.some((v) => v > 0)) {
     const wdN = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
     const maxI = tr.wd.indexOf(Math.max(...tr.wd));
-    h += hcard(ORANGE, "pie", "Tes habitudes", "6 mois", `<div style="font-size:15px;margin-bottom:8px">Tu dépenses le plus le <b>${wdN[maxI]}</b>.</div>${bars(tr.wd.map((v, i) => ({ l: "LMMJVSD"[i], v, on: i === maxI, w: 18 })), ORANGE, 60)}`);
+    h += hcard(ORANGE, "pie", "Tes habitudes", NL, `<div style="font-size:15px;margin-bottom:8px">Tu dépenses le plus le <b>${wdN[maxI]}</b>.</div>${bars(tr.wd.map((v, i) => ({ l: "LMMJVSD"[i], v, on: i === maxI, w: 18 })), ORANGE, 60)}`);
   }
   // calendrier de la période
   if (tr.cur) {
@@ -692,6 +701,14 @@ const A = {
   opsAcc: (d) => { ui.acc = d.k; ui.opsLimit = 150; rerender(); },
   moreOps: () => { ui.opsLimit += 300; rerender(); },
   period: (d) => { ui.pIdx += +d.k; rerender(); },
+  trN: (d) => { ui.trN = +d.k; rerender(); },
+  // sortir une grosse dépense (et les autres du même bénéficiaire) des dépenses de vie
+  setExc: (d) => {
+    const t = S.tx.find((x) => x.id === d.id); if (!t) return;
+    const k = merchantKey(t.l);
+    for (const x of S.tx) if (x.a <= -100 && merchantKey(x.l) === k) { x.c = "exceptionnel"; x.m = 1; }
+    commit("Mis à part");
+  },
   statsView: (d) => { ui.statsView = d.k; rerender(); },
   jMonth: (d) => { ui.jMonth = shiftMonth(ui.jMonth || todayStr().slice(0, 7), +d.k); rerender(); },
   searchTag: (d) => { ui.tab = "ops"; ui.page = null; ui.q = "#" + d.k; render(); },
@@ -1544,6 +1561,15 @@ function migrate(s) {
     // 0.26 : les poches pour des dépenses à venir (taxe foncière, copro…) ne sont pas des économies
     for (const a of s.accounts || []) if (a.type === "livret" && /taxe|copro|frais|imp[oô]t/i.test(a.name)) a.hidden = true;
     s.mig025 = 1;
+  }
+  if (!s.mig031) {
+    // 0.32 : notaire, travaux… = « Exceptionnel », sorti des dépenses de vie
+    const have = new Set(s.rules.map((r) => r.kw));
+    s.rules = [...ruleKw.exceptionnel.filter((k) => !have.has(k)).map((kw) => ({ kw, cat: "exceptionnel" })), ...s.rules];
+    const st = { rules: ruleKw.exceptionnel.map((kw) => ({ kw, cat: "exceptionnel" })), categories: [{ id: "exceptionnel" }] };
+    for (const t of s.tx || []) if (!t.m && M.categorize(st, t.l, t.a) === "exceptionnel") t.c = "exceptionnel";
+    for (const t of s.tx || []) if (!t.m && t.c === "exceptionnel" && t.a > -100) t.c = M.categorize(s, t.l, t.a);
+    s.mig031 = 1;
   }
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
   return s;
