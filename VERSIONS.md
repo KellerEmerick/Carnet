@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.24 | 10 déc. 2026 | Wero et virements à moi-même (mon prénom dans le libellé) toujours comptés comme transferts « Entre mes comptes », jamais comme paiements ; vers le compte joint (« … & Émerick ») → versement compte joint ; opérations déjà importées corrigées |
 | 0.23 | 10 déc. 2026 | Découvert autorisé par compte (lu tout seul dans les relevés Caisse d’Épargne) : le « reste jusqu’à la paie » part de −découvert, « X € dispo » affiché sur le compte |
 | 0.22 | 10 déc. 2026 | Catégories « Virements » (virements à des proches, VIR INST, VIR SEPA…) et « Wero » (Wero, Paylib) ; les virements déjà importés y sont rangés ; tes virements entre tes propres comptes restent à part |
 | 0.21 | 10 déc. 2026 | Barre d’onglets : 5 onglets de même largeur, pastille bien centrée et qui ne déborde plus, plus de « Patrimoine » qui dépasse (noms courts sur petit écran) |

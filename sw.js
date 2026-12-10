@@ -1,5 +1,5 @@
 // Fait marcher l'app sans réseau : les fichiers de l'app sont gardés dans le téléphone.
-const V = "carnet-0.23";   // = VERSION de js/app.js
+const V = "carnet-0.24";   // = VERSION de js/app.js
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/app.css", "js/app.js", "js/util.js", "js/defaults.js", "js/parse.js",
   "js/importer.js", "js/model.js", "js/store.js", "js/extras.js", "js/icons.js", "js/pdf.js", "js/vendor/pdf.min.mjs", "js/vendor/pdf.worker.min.mjs", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" }))))); self.skipWaiting(); });

@@ -276,3 +276,12 @@ test("catégories Virements et Wero", () => {
   assert.equal(M.categorize(S, "VIR SEPA CAF DES ALPES", 200), "aides");
   assert.equal(M.categorize(S, "OUVERTURE VIR INTERNE", 100), "interne");
 });
+
+test("Wero et virements à moi-même = transferts", () => {
+  const S = emptyState(); S.profile = "emerick";
+  for (const l of ["VIR INST WERO EMERICK MARTIN", "WERO Emerick Martin", "Paiement Wero de EMERICK MARTIN", "Virement de : EMERICK STEPHANE MARTIN", "To Emerick Martin", "VIR SEPA M. EMERICK MARTIN"])
+    assert.equal(M.categorize(S, l, -50), "interne", l);
+  assert.equal(M.categorize(S, "Virement à : ANAIS DUPONT & EMERICK MARTIN", -100), "versjoint");
+  assert.equal(M.categorize(S, "WERO JEAN DUPONT", -15), "wero");
+  assert.equal(M.categorize(S, "CB EMERICK BURGER", -15), "autre");
+});

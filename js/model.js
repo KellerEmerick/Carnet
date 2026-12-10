@@ -16,11 +16,23 @@ function compiled(state) {
   if (!c) { c = state.rules.map((r) => [kwRe(r.kw), r.cat]); ruleCache.set(state.rules, c); }
   return c;
 }
+/**
+ * Argent que je m'envoie à moi-même (Wero, virement, Revolut « To … ») : un transfert, pas une dépense.
+ * Reconnu à mon prénom dans un libellé de virement. Avec « & » c'est le compte joint.
+ */
+const MOVE_WORDS = /\b(VIR|VIREMENT|VIRT|WERO|PAYLIB|LYDIA|TO|FROM|PAIEMENT ENVOYE PAR|TRANSFERT|TRANSFER|ENVOI|RECU DE|DE :|A :)\b/;
+export function selfTransfer(state, label, amount = 0) {
+  const me = state.profile && PROFILES[state.profile] && norm(PROFILES[state.profile].name);
+  if (!me) return "";
+  const L = norm(label);
+  if (!new RegExp(`(^|[^A-Z])${me}([^A-Z]|$)`).test(L) || !MOVE_WORDS.test(L)) return "";
+  if (L.includes("&")) return amount < 0 ? "versjoint" : "interne";
+  return "interne";
+}
 export function categorize(state, label, amount, bankCat = "") {
   const L = norm(label), ids = new Set(state.categories.map((c) => c.id));
-  // virement vers / depuis un de mes autres comptes (« To Prénom Nom », « Paiement envoyé par M PRENOM NOM »)
-  const me = state.profile && PROFILES[state.profile] && norm(PROFILES[state.profile].name);
-  if (me && ids.has("interne") && new RegExp(`^(TO|FROM|VIR(EMENT)?( INST| SEPA)?( DE| A)?\\s*:?|PAIEMENT ENVOYE PAR)\\s+(M\\.?|MR|MONSIEUR|MME|MADAME)?\\s*${me}\\b`).test(L)) return "interne";
+  const self = selfTransfer(state, label, amount);
+  if (self && ids.has(self)) return self;
   for (const [rx, c] of compiled(state)) if (ids.has(c) && rx.test(L)) return c;
   const g = bankCat && bankCategory(bankCat);
   if (g && ids.has(g)) return g;
