@@ -43,9 +43,20 @@ export async function fetchQuote(pos, key) {
   try {
     const j = await (await fetch(API + "/quote?" + q)).json();
     const p = parseFloat(j.close);
-    if (isFinite(p)) return { price: p, currency: (j.currency || pos.cur || "").toUpperCase() };
+    if (isFinite(p) && j.currency) return { price: p, currency: j.currency.toUpperCase() };
+    if (isFinite(p)) return { price: p, currency: (await symbolCurrency(pos, key)) || (pos.cur || "").toUpperCase() };
   } catch {}
-  return { price: await fetchPrice(pos, key), currency: (pos.cur || "").toUpperCase() };
+  const price = await fetchPrice(pos, key);
+  return { price, currency: (await symbolCurrency(pos, key)) || (pos.cur || "").toUpperCase() };
+}
+/** Devise de cotation d'un symbole (ex. NVDA → USD), via la recherche Twelve Data. */
+async function symbolCurrency(pos, key) {
+  try {
+    const res = await searchSymbol(pos.symbol, key);
+    const same = res.filter((r) => (r.symbol || "").toUpperCase() === pos.symbol.toUpperCase());
+    const r = same.find((x) => pos.mic && x.mic === pos.mic) || same[0];
+    return r && r.currency ? r.currency.toUpperCase() : "";
+  } catch { return ""; }
 }
 
 /** Combien vaut 1 unité de la devise en euros (Twelve Data, sinon taux BCE de Frankfurter). Seul le code devise est envoyé. */
