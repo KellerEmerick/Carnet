@@ -599,9 +599,11 @@ export function valueAfter(start, monthly, months, ratePct = 0) {
 export function bilan(state, p, today = todayStr()) {
   const t = totals(state, p);
   const tr = trends(state, today);
-  const ops = periodOps(state, p).filter((x) => x.a < 0 && !SAVE_REAL.includes(x.c));
-  const biggest = ops.sort((a, b) => a.a - b.a)[0] || null;
   const top = Object.entries(t.byCat).sort((a, b) => b[1] - a[1])[0] || null;
+  // plus grosse dépense « de vie » : pas le prêt, le loyer, le compte joint… ni la catégorie déjà affichée au-dessus
+  const ops = periodOps(state, p).filter((x) => x.a < 0 && !SAVE_REAL.includes(x.c)
+    && !["interne", "change", "dd", "credit", "logement", "versjoint", ...EXCEPTIONAL].includes(x.c) && (!top || x.c !== top[0]));
+  const biggest = ops.sort((a, b) => a.a - b.a)[0] || null;
   const others = tr.past.filter((x) => x.id !== p.id);
   const avg = others.length ? others.reduce((s, x) => s + x.t.out, 0) / others.length : 0;
   return { p, t, saved: r2(t.inc - t.out), biggest, top: top ? { c: top[0], v: r2(top[1]) } : null,

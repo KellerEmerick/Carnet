@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.48 | 10 déc. 2026 | Bilan : « Ta plus grosse dépense » ne répète plus la plus grosse catégorie et ignore le prêt, le loyer et le compte joint. |
 | 0.47 | 10 déc. 2026 | Virements : prénom + nom seulement (sans les seconds prénoms). Argent passé en dollars (change, poche USD) jamais compté comme dépense. Mon mois : Sorties au-dessus des Rentrées. |
 | 0.46 | 10 déc. 2026 | Enveloppes comparées à ta moyenne des 6 derniers mois (barre + tendance ↑↓ %) quand il n’y a pas de budget ; carte Abonnements (par mois et par an) ; onglet Joint de retour en mode simple |
 | 0.45 | 10 déc. 2026 | Stats : « Mis à part » devient une ligne en bas des tendances, le détail s’ouvre dans une fiche |
