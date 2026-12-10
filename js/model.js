@@ -278,6 +278,31 @@ export function totals(state, p, until) {
 
 // ---------------------------------------------------------------- charges fixes (reprise de Carnet)
 export function recurring(state, today = todayStr(), days = 190) {
+  return applyFixedEdits(state, detectRecurring(state, today, days), today);
+}
+/** Charges fixes modifiées à la main (montant, jour, nom) et ajoutées à la main (« tous les mois »). */
+function applyFixedEdits(state, list, today) {
+  const ed = (state.fixed && state.fixed.edit) || {};
+  const out = list.map((f) => {
+    const e = ed[f.key];
+    if (!e) return f;
+    const g = { ...f, edited: true };
+    if (e.name) g.name = e.name;
+    if (e.c) g.c = e.c;
+    if (e.amount != null) { g.amount = r2(Math.abs(e.amount)); g.perMonth = f.rhythm === "chaque semaine" ? r2(g.amount * 52 / 12) : g.amount; }
+    if (e.day && f.rhythm === "chaque mois") { g.day = e.day; g.next = dayInMonth(f.next.slice(0, 7), e.day); }
+    return g;
+  });
+  for (const c of (state.fixed && state.fixed.custom) || []) {
+    const m = today.slice(0, 7);
+    let next = dayInMonth(m, c.day);
+    if (next < today) next = dayInMonth(shiftMonth(m, 1), c.day);
+    out.push({ key: "custom:" + c.id, custom: true, name: c.name, label: c.name, c: c.c || "autre", pos: !!c.pos, amount: r2(Math.abs(c.amount)),
+      perMonth: r2(Math.abs(c.amount)), rhythm: "chaque mois", day: c.day, last: dayInMonth(shiftMonth(next.slice(0, 7), -1), c.day), next, n: 0 });
+  }
+  return out.sort((a, b) => b.perMonth - a.perMonth);
+}
+function detectRecurring(state, today, days) {
   const allt = personalTx(state).filter((t) => t.src === "import");
   if (!allt.length) return [];
   const last = allt[allt.length - 1].d > today ? allt[allt.length - 1].d : today;
@@ -324,7 +349,7 @@ function occurrences(f, from, to) {
   let d = f.next;
   for (let i = 0; i < 60 && d <= to; i++) {
     if (d > from) out.push(d);
-    d = f.rhythm === "chaque semaine" ? addDays(d, 7) : dayInMonth(shiftMonth(d.slice(0, 7), 1), +f.last.slice(8, 10));
+    d = f.rhythm === "chaque semaine" ? addDays(d, 7) : dayInMonth(shiftMonth(d.slice(0, 7), 1), f.day || +f.last.slice(8, 10));
   }
   return out;
 }
@@ -353,7 +378,7 @@ export function forecast(state, today = todayStr()) {
   fixed.sort((a, b) => (a.d < b.d ? -1 : 1));
   const planned = state.planned.filter((x) => x.d <= end).sort((a, b) => (a.d < b.d ? -1 : 1));
   const fixedSum = r2(fixed.reduce((s, f) => s + f.a, 0));
-  const plannedSum = r2(planned.reduce((s, x) => s + Math.abs(x.a), 0));
+  const plannedSum = r2(planned.reduce((s, x) => s - x.a, 0)); // dépense prévue < 0, rentrée prévue > 0
   const left = r2(balance + overdraft + fixedSum - plannedSum);
   const daysLeft = Math.max(1, daysBetween(today, end) + 1);
   return { period: p, balance, overdraft, available: r2(balance + overdraft), missing, fixed, planned, fixedSum, plannedSum, left, daysLeft, perDay: r2(left / daysLeft), nextPay: p ? p.next : null, salary: sal };

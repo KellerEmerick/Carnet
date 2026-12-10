@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.28";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.29";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -159,13 +159,11 @@ function screenHome() {
   h += hcard(BLUE, "pie", "Dépenses", "Cette semaine", `<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">${kpi(noUnit(eur0(wk.total)), "€")}
     <div class="s num" style="text-align:right">${eur0(out)} depuis la paie</div></div><div style="margin-top:10px">${bars(wk.days, BLUE)}</div>`, `data-a="tab" data-k="stats"`);
   // à venir
-  const up = [...f.fixed.map((x) => ({ d: x.d, l: x.name, a: x.a, c: x.c, kind: "fixe" })), ...f.planned.map((x) => ({ d: x.d, l: x.l, a: -Math.abs(x.a), c: x.c, kind: "prévue", id: x.id }))]
-    .sort((a, b) => (a.d < b.d ? -1 : 1));
-  h += hcard(ORANGE, "cal", "À venir avant la paie", up.length ? String(up.length) : "", (up.length ? up.slice(0, 5).map((x) => {
-    const late = x.d < todayStr();
-    return `<div class="mini" ${x.id ? `data-a="planned" data-id="${x.id}" role="button" tabindex="0"` : ""}>${ic(cat(x.c || "autre"), "sm")}<span class="n">${esc(x.l)} <span class="${late ? "warn" : ""}">· ${late ? "pas encore vue" : shortDay(x.d)}${x.kind === "prévue" ? ", prévue" : ""}</span></span><span class="a ${amountCls(x.a)}">${signedEur(x.a)}</span></div>`;
-  }).join("") : `<div class="s">Rien de prévu. Ajoute tes prochaines dépenses pour un prévisionnel juste.</div>`)
-    + `<button class="link" data-a="addPlanned" style="margin-top:8px;font-weight:600;min-height:44px">+ Prévoir une dépense</button>`);
+  const up = upcoming(f);
+  h += hcard(ORANGE, "cal", "À venir avant la paie", up.length ? String(up.length) : "", (up.length ? up.slice(0, 6).map(upRow).join("")
+    + (up.length > 6 ? `<button class="link" data-a="allUpcoming" style="font-weight:600;min-height:40px">Voir tout (${up.length})</button>` : "")
+    : `<div class="s">Rien de prévu. Ajoute tes prochaines dépenses pour un prévisionnel juste.</div>`)
+    + `<button class="link" data-a="addPlanned" style="margin-top:8px;font-weight:600;min-height:44px">+ Ajouter (une fois ou tous les mois)</button>`);
   // joint
   const j = M.jointMonth(S);
   if (j.accs.length) {
@@ -737,7 +735,7 @@ const A = {
   },
   tx: (d) => txSheet(S.tx.find((t) => t.id === d.id)),
   addExpense: () => expenseSheet(),
-  addPlanned: () => plannedSheet(),
+  addPlanned: () => (topSheet() ? (closeAll(), setTimeout(() => plannedSheet(), 380)) : plannedSheet()),
   planned: (d) => plannedSheet(S.planned.find((p) => p.id === d.id)),
   catBudget: (d) => catBudgetSheet(d.id),
   catEdit: (d) => catSheet(d.id ? S.categories.find((c) => c.id === d.id) : null, d.from === "grid"),
@@ -932,10 +930,28 @@ function expenseSheet() {
   });
 }
 
+// ------------------------------------------------------------------ à venir : charges fixes + dépenses prévues, toutes modifiables
+function upcoming(f) {
+  return [...f.fixed.map((x) => ({ d: x.d, l: x.name, a: x.a, c: x.c, kind: x.custom ? "mois" : "fixe", key: x.key })),
+    ...f.planned.map((x) => ({ d: x.d, l: x.l, a: x.a > 0 ? x.a : -Math.abs(x.a), c: x.c, kind: "prévue", id: x.id }))].sort((a, b) => (a.d < b.d ? -1 : 1));
+}
+function upRow(x) {
+  const late = x.d < todayStr();
+  const act = x.id ? `data-a="planned" data-id="${x.id}"` : `data-a="fixed" data-k="${esc(x.key)}"`;
+  return `<div class="mini" ${act} role="button" tabindex="0" style="cursor:pointer">${ic(cat(x.c || "autre"), "sm")}<span class="n">${esc(x.l)} <span class="${late ? "warn" : ""}">· ${late ? "pas encore vue" : shortDay(x.d)}</span></span><span class="a ${amountCls(x.a)}">${signedEur(x.a)}</span></div>`;
+}
+A.allUpcoming = () => {
+  const up = upcoming(M.forecast(S));
+  openSheet("À venir avant la paie", `<div class="section"><div class="group" style="padding:6px 16px">${up.map(upRow).join("")}</div></div>
+    <div class="section"><button class="btn tinted" data-a="addPlanned">Ajouter (une fois ou tous les mois)</button></div>`, { stack: true });
+};
+
 function plannedSheet(p = null) {
-  const sh = openSheet(p ? "Dépense prévue" : "Prévoir une dépense", amountField(p ? Math.abs(p.a).toFixed(2).replace(".", ",") : "") +
+  const sh = openSheet(p ? (p.a > 0 ? "Rentrée prévue" : "Dépense prévue") : "À venir", amountField(p ? Math.abs(p.a).toFixed(2).replace(".", ",") : "") +
     section("", `<div class="field"><label>Libellé</label><input name="l" placeholder="Ex. Garage" value="${esc(p ? p.l : "")}"></div>
-    <div class="field"><label>Date</label><input name="d" type="date" value="${p ? p.d : addDays(todayStr(), 7)}"></div>`,
+    <div class="field"><label>Date</label><input name="d" type="date" value="${p ? p.d : addDays(todayStr(), 7)}"></div>
+    ${p ? "" : `<label class="row"><div class="main"><div class="t">Tous les mois</div><div class="s">Revient chaque mois à cette date</div></div><span class="switch"><input type="checkbox" name="monthly"><i></i></span></label>`}
+    <label class="row"><div class="main"><div class="t">C’est une rentrée d’argent</div></div><span class="switch"><input type="checkbox" name="pos" ${p && p.a > 0 ? "checked" : ""}><i></i></span></label>`,
     { foot: "Comptée dans « Reste jusqu’à la paie ». Quand la vraie dépense arrive (Apple Pay ou relevé), elle la remplace." })
     + `<div class="section"><div class="section-h"><span class="cap">Catégorie</span></div>${catGrid(p ? p.c : "", spendCats)}</div>`
     + (p ? `<div class="section"><button class="btn danger" data-a="delPlanned" data-id="${p.id}">Supprimer</button></div>` : ""), {
@@ -944,9 +960,15 @@ function plannedSheet(p = null) {
       const a = parseAmount(sheetVal("a", sh));
       if (!a) { toast("Indique un montant"); return false; }
       const c = sh.dataset.cat || "autre";
-      const item = { id: p ? p.id : uid(), d: sheetVal("d", sh) || todayStr(), l: sheetVal("l", sh) || cat(c).name, a: -Math.abs(a), c };
+      const pos = sh.querySelector('[name="pos"]').checked, mon = sh.querySelector('[name="monthly"]');
+      if (mon && mon.checked) {
+        const d = sheetVal("d", sh) || todayStr();
+        S.fixed.custom = [...(S.fixed.custom || []), { id: uid(), name: sheetVal("l", sh) || cat(c).name, amount: Math.abs(a), pos, day: +d.slice(8, 10), c }];
+        commit("Ajouté : tous les mois"); return;
+      }
+      const item = { id: p ? p.id : uid(), d: sheetVal("d", sh) || todayStr(), l: sheetVal("l", sh) || cat(c).name, a: pos ? Math.abs(a) : -Math.abs(a), c };
       S.planned = S.planned.filter((x) => x.id !== item.id).concat(item);
-      commit(p ? "Modifiée" : "Dépense prévue ajoutée");
+      commit(p ? "Modifié" : "Ajouté");
     },
   });
   if (p) sh.dataset.cat = p.c || "";
@@ -1006,12 +1028,34 @@ function catBudgetSheet(id) {
 function fixedSheet(key) {
   const f = M.recurring(S).find((r) => r.key === key);
   if (!f) return;
-  openSheet(f.name, section("", `<div class="row"><div class="main">Montant</div><div class="v">${eur(f.amount)}</div></div>
-    <div class="row"><div class="main">Rythme</div><div class="v muted">${f.rhythm}</div></div>
-    <div class="row"><div class="main">Prochain</div><div class="v muted">${relDay(f.next)}</div></div>`)
-    + `<div class="section"><button class="btn danger" data-a="ignoreFixed" data-k="${esc(key)}">Ce n’est pas une charge fixe</button></div>`);
+  const monthly = f.rhythm === "chaque mois";
+  const sh = openSheet(f.name, amountField(f.amount.toFixed(2).replace(".", ",")) + section("", `<div class="field"><label>Nom</label><input name="l" value="${esc(f.name)}"></div>
+    ${monthly ? `<div class="field"><label>Jour du mois</label><input name="day" type="number" inputmode="numeric" min="1" max="31" value="${f.day || +f.next.slice(8, 10)}"></div>` : `<div class="row"><div class="main">Rythme</div><div class="v muted">${f.rhythm}</div></div>`}
+    <div class="row"><div class="main">Prochaine fois</div><div class="v muted">${relDay(f.next)}</div></div>`,
+    { foot: f.custom ? "Ajoutée par toi, revient chaque mois." : "Repérée toute seule dans tes relevés. Tes changements sont gardés." })
+    + `<div class="section"><div class="section-h"><span class="cap">Catégorie</span></div>${catGrid(f.c || "autre")}</div>`
+    + `<div class="section"><button class="btn danger" data-a="ignoreFixed" data-k="${esc(key)}">${f.custom ? "Supprimer" : "Ce n’est pas une charge fixe"}</button></div>`, {
+    stack: !!topSheet(),
+    done: () => {
+      const a = parseAmount(sheetVal("a", sh));
+      if (!a) { toast("Indique un montant"); return false; }
+      const name = sheetVal("l", sh) || f.name, day = Math.min(31, Math.max(1, +sheetVal("day", sh) || 0)) || null, c = sh.dataset.cat || f.c;
+      if (f.custom) {
+        const x = S.fixed.custom.find((y) => "custom:" + y.id === key);
+        Object.assign(x, { name, amount: Math.abs(a), c, ...(day ? { day } : {}) });
+      } else {
+        S.fixed.edit = { ...(S.fixed.edit || {}), [key]: { name, amount: Math.abs(a), c, ...(day ? { day } : {}) } };
+      }
+      closeAll(); commit("Modifié");
+    },
+  });
+  sh.dataset.cat = f.c || "";
 }
-A.ignoreFixed = (d) => { S.fixed.ignore.push(d.k); closeAll(); commit("Retirée des charges fixes"); };
+A.ignoreFixed = (d) => {
+  if (d.k.startsWith("custom:")) S.fixed.custom = (S.fixed.custom || []).filter((y) => "custom:" + y.id !== d.k);
+  else S.fixed.ignore.push(d.k);
+  closeAll(); commit("Retiré");
+};
 
 function balanceSheet(acc, msg = "") {
   const cur = acc.anchor ? M.balanceAt(S, acc) : null;
