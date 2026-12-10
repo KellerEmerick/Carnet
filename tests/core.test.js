@@ -279,7 +279,7 @@ test("catégories Virements et Wero", () => {
 
 test("Wero et virements à moi-même = transferts", () => {
   const S = emptyState(); S.profile = "emerick";
-  for (const l of ["VIR INST WERO EMERICK MARTIN", "WERO Emerick Martin", "Paiement Wero de EMERICK MARTIN", "Virement de : EMERICK STEPHANE MARTIN", "To Emerick Martin", "VIR SEPA M. EMERICK MARTIN"])
+  for (const l of ["VIR INST WERO EMERICK MARTIN", "WERO Emerick Martin", "Paiement Wero de EMERICK MARTIN", "Virement de : EMERICK JEAN MARTIN", "To Emerick Martin", "VIR SEPA M. EMERICK MARTIN"])
     assert.equal(M.categorize(S, l, -50), "interne", l);
   assert.equal(M.categorize(S, "Virement à : ANAIS DUPONT & EMERICK MARTIN", -100), "versjoint");
   assert.equal(M.categorize(S, "WERO JEAN DUPONT", -15), "wero");
