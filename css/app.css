@@ -308,3 +308,7 @@ body.discret .stat3 b { filter: blur(9px); transition: filter .2s; }
   box-shadow: var(--rim-card), 0 6px 18px rgba(0,0,0,.18); }
 .tabbar .tabs.drag .pill { scale: 1.08; }
 .tabbar .tabs button.hover { color: var(--accent); }
+/* comme une vraie app : pas de sélection de texte ni de menu « copier » en maintenant le doigt (sauf dans les champs) */
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img, svg { -webkit-user-drag: none; }

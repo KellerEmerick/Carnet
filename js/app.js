@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.14";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.15";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -569,6 +569,8 @@ function placePill(tb, x = null) {
   addEventListener("pointercancel", end);
 })();
 let suppressClick = 0;
+// pas de menu contextuel (loupe, copier…) quand on maintient le doigt sur la barre d'onglets
+addEventListener("contextmenu", (e) => { if (e.target.closest && e.target.closest(".tabbar, button, .row, .hc")) e.preventDefault(); });
 
 function rerender() { ui.keepScroll = true; render(); }
 function onScroll() { document.querySelector(".nav")?.classList.toggle("scrolled", window.scrollY > 44); }
