@@ -2,17 +2,13 @@
 
 *Mis à jour le 10 décembre 2026*
 
-## ⚠️ D'abord : sauvegarder le code
-Le code n'existe pour l'instant que dans la session Claude, qui est temporaire.
-Il est enregistré (2 commits) mais **pas encore envoyé sur GitHub**. S'il n'est pas envoyé avant que la session se ferme, il est perdu.
+## ✅ Fait
+- Code sauvegardé sur GitHub (KellerEmerick/Carnet).
+- App en ligne : https://kelleremerick.github.io/Carnet/
+- Installée sur l'iPhone d'Émerick.
 
-→ **Toi :** crée un dépôt GitHub **privé** (par exemple `comptes`) et donne-moi son nom.
-→ **Moi :** j'envoie le code dessus.
-
-## 1. Mettre l'app en ligne (indispensable pour l'installer)
-- [ ] Activer GitHub Pages sur le dépôt. Seul le code y est publié : vos données restent dans vos téléphones.
-- [ ] Sur chaque iPhone : ouvrir l'adresse dans Safari, puis Partager → **Sur l'écran d'accueil**.
-- [ ] Choisir son profil : Émerick ou Anaïs.
+## 1. Installer sur l'iPhone d'Anaïs
+- [ ] Ouvrir l'adresse dans Safari → Partager → **Sur l'écran d'accueil** → « Je suis Anaïs ».
 
 ## 2. Tester avec les vrais relevés
 - [ ] Télécharger le relevé du mois de chaque compte (CSV ou Excel) : Caisse d'Épargne, Crédit Agricole / LCL, Revolut, compte joint.
