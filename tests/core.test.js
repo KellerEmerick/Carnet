@@ -330,3 +330,11 @@ test("mode simple : rentrée de chaque mois", () => {
   sp.months["2027-03"] = { incOff: ["p"] };
   assert.equal(M.simpleMonth(s, "2027-03").income, 1000);
 });
+
+test("virements : prénom + nom, sans les seconds prénoms", async () => {
+  const { prettyLabel } = await import("../js/util.js");
+  assert.equal(prettyLabel("Virement à : JEAN PAUL MARIE MARTIN"), "Jean Martin");
+  assert.equal(prettyLabel("VIR INST LUCIE D MERCI POUR HIER"), "Lucie D.");
+  assert.equal(prettyLabel("To Hélène Rose Petit"), "Hélène Petit");
+  assert.equal(prettyLabel("CB CARREFOUR MARKET 12/11"), "Carrefour Market");
+});

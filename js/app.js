@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.46";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.47";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1600,7 +1600,7 @@ function screenSMois() {
   const needP = S.features.primes && !r.primeSet, needC = !r.cafSet;
   if (isCur && (needP || needC)) h += banner(GREEN, "plus", needP ? `Ajoute ta ${deMois(shiftMonth(m, -1), "prime")}${needC ? " et ta CAF" : ""}` : `Ajoute ta CAF de ${monthLabel(m).split(" ")[0].toLowerCase()}`, needC && !needP ? "Prime d’activité : le montant est gardé 3 mois" : "Mets 0 s’il n’y en a pas ce mois-ci", `data-a="sVal" data-k="${needP ? "prime" : "caf"}"`);
   const row = (k, t, s, v, opt = "") => `<button class="row" data-a="sVal" data-k="${k}" ${opt}><div class="main"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div><div class="v ${v == null ? "warn" : ""}">${v == null ? "à indiquer" : eur(v)}</div>${chev}</button>`;
-  h += section("Rentrées", row("salary", "Salaire", `${r.salaryOverride ? "changé ce mois-ci" : "fixe"}${(r.salaryOverride ? (M.simpleState(S).months[m] || {}).salaryBrut : M.simpleState(S).salaryBrut) ? ` · ${eur((r.salaryOverride ? M.simpleState(S).months[m] : M.simpleState(S)).salaryBrut)} brut` : ""}`, r.salary)
+  const rent = section("Rentrées", row("salary", "Salaire", `${r.salaryOverride ? "changé ce mois-ci" : "fixe"}${(r.salaryOverride ? (M.simpleState(S).months[m] || {}).salaryBrut : M.simpleState(S).salaryBrut) ? ` · ${eur((r.salaryOverride ? M.simpleState(S).months[m] : M.simpleState(S)).salaryBrut)} brut` : ""}`, r.salary)
     + (S.features.primes ? row("prime", deMois(shiftMonth(m, -1), "Prime"), r.primeSet && (M.simpleState(S).months[m] || {}).primeBrut ? `${eur(M.simpleState(S).months[m].primeBrut)} brut · net calculé` : "montant brut", r.primeSet ? r.prime : null) : "")
     + row("caf", "CAF", r.cafSet ? (r.cafFrom === m ? "gardée 3 mois" : `reprise de ${monthLabel(r.cafFrom).split(" ")[0].toLowerCase()}`) : "prime d’activité, tous les 3 mois", r.cafSet ? r.caf : null)
     + r.incMonthly.map((x) => `<button class="row" data-a="sInc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">tous les mois</div></div><div class="v pos">${eur(x.amount)}</div>${chev}</button>`).join("")
@@ -1613,6 +1613,7 @@ function screenSMois() {
     + r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div><div class="s">prévue ce mois-ci</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join("")
     + `<button class="row" data-a="sLine" data-k="exp"><div class="main" style="color:var(--accent)">Prévoir une dépense</div></button>`,
   { action: `<span class="muted num" style="font-size:15px">${eur0(r.charges + r.save + r.expOther)}</span>`, foot: "Courses, sorties, garage, cadeau… prévois ce que tu comptes dépenser ce mois-ci, ou ajoute-le après coup : le reste se recalcule." });
+  h += rent;
   return h;
 }
 A.sMonth = (d) => { ui.sMonth = shiftMonth(ui.sMonth || curMonth(), +d.k); rerender(); };
@@ -1905,6 +1906,15 @@ function migrate(s) {
     }
     (s.primes || []).sort((u, v) => (u.month < v.month ? 1 : -1));
     s.mig042 = 1;
+  }
+  if (!s.mig047) {
+    // 0.47 : l'argent qui passe en dollars (change, poche USD) n'est pas une dépense
+    const add = [["A PARTIR DE USD", "change"], ["USD FLEXIBLE", "epargne"], ["TO USD", "change"], ["VERS USD", "change"]];
+    const have = new Set(s.rules.map((r) => r.kw));
+    s.rules = [...add.filter(([kw]) => !have.has(kw)).map(([kw, cat]) => ({ kw, cat })), ...s.rules];
+    const st = { rules: add.map(([kw, cat]) => ({ kw, cat })), categories: s.categories };
+    for (const t of s.tx || []) { if (t.m) continue; const c = M.categorize(st, t.l, t.a); if (add.some(([, k]) => k === c) && c !== t.c) t.c = c; }
+    s.mig047 = 1;
   }
   if (!s.mode) s.mode = "simple"; // 0.34 : l'app passe en mode simple (le mode complet reste dans Réglages)
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };

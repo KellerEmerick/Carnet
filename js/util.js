@@ -88,8 +88,24 @@ export function suggestKeyword(label) {
   return words.slice(0, 2).join(" ") || norm(label).slice(0, 20);
 }
 
+/** Virement à une personne : « Virement à : JEAN PAUL MARIE MARTIN » → « Jean Martin » (prénom + nom, sans les seconds prénoms). */
+const NOT_NAME = /^(DE|DU|DES|LA|LE|LES|ET|EN|AU|SCP|SARL|SAS|SDC|SA|EURL|LTD|DAC|INC|GMBH|BV|SALLE|BAIN|PAYMENT|GATEWAY|DIGITAL|COMPTE|JOINT|POCKET|FLEXIBLE|SAVINGS|VAULT|ACCOUNT|CASH|FUNDS|USD|EUR|CAD|CHF|GBP|TRY|PRZ|SPORT|MAGASIN|BOUTIQUE|ASSOCIATION|ASSO|CABINET|SOCIETE|STE|BANQUE|ASSURANCE|ASSURANCES|MUTUELLE|IMPOTS|TRESOR|PUBLIC)$/;
+export function personLabel(label) {
+  const m = String(label || "").match(/^\s*(?:VIR(?:EMENT)?(?:\s+(?:SEPA|INST(?:ANTANE)?|PERMANENT|RECU|EMIS))*(?:\s+(?:À|A|DE|VERS|POUR)(?=[\s:])\s*:?)?|Virement\s+(?:à|a|de|vers)\s*:?|To|From|Paiement\s+(?:Wero|re[çc]u|envoy[ée])(?:\s+(?:à|a|de|par))?\s*:?|WERO(?:\s+(?:DE|A|À)(?=\s))?)\s*:?\s*(.+)$/i);
+  if (!m) return null;
+  const toks = m[1].replace(/\s+\d.*$/, "").trim().split(/\s+/);
+  if (toks.length < 2 || toks.length > 6 || !toks.every((w) => /^[\p{L}'-]+$/u.test(w))) return null;
+  if (toks.some((w) => NOT_NAME.test(norm(w)))) return null;
+  const cap = (w) => w.toLowerCase().replace(/(^|[-'])\p{L}/gu, (x) => x.toUpperCase());
+  // « LUCIE D MERCI » : nom réduit à une initiale, le reste est un message
+  if (toks[1].length === 1) return cap(toks[0]) + " " + toks[1].toUpperCase() + ".";
+  return cap(toks[0]) + " " + cap(toks[toks.length - 1]);
+}
+
 /** Libellé lisible : « CB CARREFOUR MARKET 12/11 » → « Carrefour Market ». */
 export function prettyLabel(label) {
+  const p = personLabel(label);
+  if (p) return p;
   const k = merchantKey(label);
   if (!k) return label;
   return k.toLowerCase().replace(/(^|[\s'&-])\p{L}/gu, (m) => m.toUpperCase());

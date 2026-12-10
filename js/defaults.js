@@ -96,6 +96,8 @@ export const MOVE_RULES = [
   ["SUR LA POCKET", "epargne"], ["RETRAIT DEPUIS UNE POCKET", "epargne"], ["DEPUIS LA POCKET", "epargne"], ["SAVINGS VAULT", "epargne"],
   ["FROM FLEXIBLE ACCOUNT", "epargne"], ["VERS LE COMPTE D'INVESTISSEMENT", "epargne"], ["DU COMPTE D'INVESTISSEMENT", "epargne"],
   ["REVOLUT DIGITAL ASSETS", "epargne"], ["RECHARGE SUR APPLE PAY", "interne"], ["RECHARGE VIA", "interne"], ["CB REVOLUT", "interne"], ["VIREMENT INTERNE", "interne"], ["VIR INTERNE", "interne"], ["FLEXIBLE CASH FUNDS", "epargne"], ["COINBASE", "epargne"],
+  // argent qui change de devise ou passe par une poche en dollars : pas une dépense
+  ["A PARTIR DE USD", "change"], ["USD FLEXIBLE", "epargne"], ["TO USD", "change"], ["VERS USD", "change"],
 ];
 export function defaultRules() {
   const order = ["exceptionnel", "wero", "change", "voyages", "loisirs", "maison", "voiture", "beaute", "cadeaux", "enfants", "animaux", "education", "jeux", "dons",
