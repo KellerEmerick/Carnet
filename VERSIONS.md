@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.67 | 10 déc. 2026 | Simulateur : « Acheter » part de ce qu’il te reste pour vivre dans Mon mois (plus de l’ancien calcul à la paie), par jour jusqu’à la fin du mois, et bouton pour l’ajouter aux dépenses du mois. « Épargner » pré-rempli avec ton épargne mensuelle et ton épargne dispo. |
 | 0.66 | 10 déc. 2026 | Mon mois : « Prévu » devient « Dépenses pour ce mois » (bouton « Ajouter une dépense », légende « Dépenses »). |
 | 0.65 | 10 déc. 2026 | Onglets : plus d’en-tête fixe en haut, le grand titre est descendu sous la zone floutée par l’iPhone (derrière l’heure). |
 | 0.64 | 10 déc. 2026 | Compte joint : boutons « Dépense » et « Entrée », avec qui a payé ou versé (Emerick ou Anaïs), la date et la catégorie ; modifiables et supprimables. |

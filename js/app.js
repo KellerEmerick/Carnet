@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.66";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.67";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1514,15 +1514,18 @@ A.reimbDone = (d) => { const r = S.reimb.find((x) => x.id === d.id); r.done = tr
 A.delReimb = (d) => { S.reimb = S.reimb.filter((x) => x.id !== d.id); closeAll(); commit("Supprimé"); };
 
 function simSheet() {
-  const f = S.accounts.length ? M.forecast(S) : null;
+  // base : ce qu'il te reste pour vivre ce mois-ci dans « Mon mois »
+  const m0 = curMonth(), r0 = M.simpleMonth(S, m0), nw = M.netWorth(S);
+  const daysLeft = daysIn(m0) - +todayStr().slice(8, 10) + 1;
   const sh = openSheet("Simulateur", `<div class="seg" style="margin-top:4px"><button data-a="simTab" data-k="save" class="on">Épargner</button><button data-a="simTab" data-k="buy">Acheter</button></div>
-    <div data-sim="save">${section("", `<div class="field"><label>Je mets</label><input name="sm" inputmode="decimal" value="200"><span class="muted">€ / mois</span></div>
-      <div class="field"><label>J’ai déjà</label><input name="ss" inputmode="decimal" value="0"><span class="muted">€</span></div>
+    <div data-sim="save">${section("", `<div class="field"><label>Je mets</label><input name="sm" inputmode="decimal" value="${M.simpleState(S).save || 200}"><span class="muted">€ / mois</span></div>
+      <div class="field"><label>J’ai déjà</label><input name="ss" inputmode="decimal" value="${Math.max(0, Math.round(nw.net - (nw.locked || 0)))}"><span class="muted">€</span></div>
       <div class="field"><label>Je vise</label><input name="st" inputmode="decimal" value="3000"><span class="muted">€</span></div>
       <div class="field"><label>Taux</label><input name="sr" inputmode="decimal" value="2,4"><span class="muted">% / an</span></div>`)}
       <div class="sum simout" style="text-align:center"></div></div>
     <div data-sim="buy" class="hidden">${section("", `<div class="field"><label>Achat de</label><input name="ba" inputmode="decimal" value="150"><span class="muted">€</span></div>`)}
-      <div class="sum buyout" style="text-align:center"></div></div>`);
+      <div class="sum buyout" style="text-align:center"></div>
+      <div class="section"><button class="btn tinted" data-a="simAddBuy">${icon("plus", 20)} L’ajouter à mes dépenses du mois</button></div></div>`);
   const calc = () => {
     const m = num(sheetVal("sm", sh)), s0 = num(sheetVal("ss", sh)), t = num(sheetVal("st", sh)), r = num(sheetVal("sr", sh));
     const n = M.monthsToReach(s0, m, t, r);
@@ -1530,10 +1533,18 @@ function simSheet() {
     sh.querySelector(".simout").innerHTML = n == null ? `<div class="per">Augmente le montant mensuel pour y arriver.</div>`
       : `<div class="lbl">Objectif atteint en</div><div class="big">${plural(n, "mois", "mois")}</div><div class="per">soit en <b>${when}</b> · dans 1 an : <b class="num">${eur0(M.valueAfter(s0, m, 12, r))}</b></div>`;
     const a = num(sheetVal("ba", sh));
-    sh.querySelector(".buyout").innerHTML = f ? `<div class="lbl">Il te resterait à la paie</div><div class="big ${f.left - a < 0 ? "bad" : ""}">${eur0(f.left - a)}</div><div class="per">soit <b class="num">${eur0(Math.max(0, (f.left - a) / f.daysLeft))} par jour</b> au lieu de ${eur0(Math.max(0, f.perDay))}</div>` : `<div class="per">Importe d’abord tes relevés.</div>`;
+    const left = r0.left - a;
+    sh.querySelector(".buyout").innerHTML = `<div class="lbl">Il te resterait pour vivre ce mois-ci</div><div class="big ${left < 0 ? "bad" : ""}">${eur0(left)}</div>
+      <div class="per">au lieu de ${eur0(r0.left)} · soit <b class="num">${eur0(Math.max(0, left / daysLeft))} par jour</b> jusqu’à la fin du mois</div>`;
   };
   sh.addEventListener("input", calc); calc();
 }
+A.simAddBuy = (d, el) => {
+  const sh = el.closest(".sheet"), a = Math.abs(num(sheetVal("ba", sh)));
+  if (!a) return toast("Indique un montant");
+  const o = sm(curMonth()); o.exp = o.exp || []; o.exp.push({ id: uid(), l: "Achat", a });
+  closeAll(); ui.tab = "smois"; ui.sMonth = curMonth(); commit("Ajouté à tes dépenses du mois");
+};
 A.simTab = (d, el) => { const sh = el.closest(".sheet"); sh.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b === el)); sh.querySelectorAll("[data-sim]").forEach((x) => x.classList.toggle("hidden", x.dataset.sim !== d.k)); };
 
 function bilanSheet(pid) {
