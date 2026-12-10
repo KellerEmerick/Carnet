@@ -2,7 +2,7 @@
    contenu calme sur des cartes très arrondies, chiffres en police arrondie. */
 :root {
   --bg: #F2F2F7; --card: #FFFFFF; --ink: #000; --ink2: rgba(60,60,67,.62); --ink3: rgba(60,60,67,.3);
-  --sep: rgba(60,60,67,.14); --accent: #0E7C89; --green: #1F9D45; --orange: #E26A00; --red: #E5322D; --fill: rgba(120,120,128,.12);
+  --sep: rgba(60,60,67,.14); --accent: #0E7C89; --green: #2F9468; --orange: #C9772E; --red: #C94A3C; --fill: rgba(120,120,128,.12);
   --glass: rgba(255,255,255,.58); --glass-edge: rgba(255,255,255,.75); --glass-hi: rgba(255,255,255,.9); --glass-shadow: 0 10px 34px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.06);
   --r-card: 26px; --r-hero: 30px; --r-sheet: 38px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
@@ -16,13 +16,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
     --bg: #000; --card: #1C1C1E; --ink: #fff; --ink2: rgba(235,235,245,.62); --ink3: rgba(235,235,245,.3);
-    --sep: rgba(84,84,88,.55); --accent: #1FA3B3; --green: #34D35E; --orange: #FFA733; --red: #FF5A50; --fill: rgba(118,118,128,.24);
+    --sep: rgba(84,84,88,.55); --accent: #1FA3B3; --green: #52C08E; --orange: #E4A15C; --red: #E06D5C; --fill: rgba(118,118,128,.24);
     --glass: rgba(44,44,48,.55); --glass-edge: rgba(255,255,255,.13); --glass-hi: rgba(255,255,255,.16); --glass-shadow: 0 10px 34px rgba(0,0,0,.5);
   }
 }
 :root.dark {
     --bg: #000; --card: #1C1C1E; --ink: #fff; --ink2: rgba(235,235,245,.62); --ink3: rgba(235,235,245,.3);
-    --sep: rgba(84,84,88,.55); --accent: #1FA3B3; --green: #34D35E; --orange: #FFA733; --red: #FF5A50; --fill: rgba(118,118,128,.24);
+    --sep: rgba(84,84,88,.55); --accent: #1FA3B3; --green: #52C08E; --orange: #E4A15C; --red: #E06D5C; --fill: rgba(118,118,128,.24);
     --glass: rgba(44,44,48,.55); --glass-edge: rgba(255,255,255,.13); --glass-hi: rgba(255,255,255,.16); --glass-shadow: 0 10px 34px rgba(0,0,0,.5);
   }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -154,7 +154,7 @@ button.row:active { background: var(--fill); }
 .switch i { position: absolute; inset: 0; border-radius: 15px; background: var(--fill); transition: background .25s; }
 .switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 38px; height: 26px; border-radius: 13px; background: #fff;
   box-shadow: 0 2px 6px rgba(0,0,0,.18); transition: transform .35s var(--spring); }
-.switch input:checked + i { background: #34C759; }
+.switch input:checked + i { background: #3A9D6E; }
 .switch input:checked + i::after { transform: translateX(22px); }
 
 .stepper { display: flex; align-items: center; justify-content: space-between; margin: 0 16px 18px; }
