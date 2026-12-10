@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.44";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.45";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -293,13 +293,6 @@ function statsTrends() {
     <div class="bars" style="--c:${BLUE}">${items.map((x) => `<div class="b on"><div style="height:${H}px;display:flex;align-items:flex-end"><i style="width:24px;height:${Math.max(3, (x.v / max) * H)}px;border-radius:6px;${x.cur ? "opacity:.45" : ""}"></i></div><span>${esc(x.l)}</span></div>`).join("")}</div>
     ${tr.avgOut ? `<div style="position:absolute;left:0;right:0;top:${H - (tr.avgOut / max) * H}px;border-top:1.5px dashed ${ORANGE}"></div>` : ""}</div>
     <div style="font-size:12px;color:${ORANGE};font-weight:600;margin-top:8px">- - - moyenne ${eur0(tr.avgOut)} · mois en cours en clair</div></div>`;
-  // mis à part : notaire, travaux… (pas des dépenses de vie)
-  if (tr.excTx.length || tr.bigTx.length) {
-    const excSum = tr.excTx.reduce((x, t) => x - t.a, 0);
-    h += hcard("#8E6CEF", "star", "Mis à part", tr.excTx.length ? eur0(excSum) : "",
-      (tr.excTx.length ? `<div class="s" style="margin-bottom:6px">Pas comptées dans tes dépenses de vie ci-dessus.</div>` + tr.excTx.slice(0, 5).map((t) => `<div class="mini" data-a="tx" data-id="${t.id}" role="button" tabindex="0"><span class="n">${esc(prettyLabel(t.l))} <span>· ${fmtDate(t.d)}</span></span><span class="a">${signedEur(t.a, 0)}</span></div>`).join("") : "")
-      + (tr.bigTx.length ? `<div class="s" style="margin:${tr.excTx.length ? 10 : 0}px 0 4px">Grosses dépenses : achat ponctuel ? Touche « À part » pour les sortir des moyennes.</div>` + tr.bigTx.map((t) => `<div class="mini"><span class="n" data-a="tx" data-id="${t.id}" role="button">${esc(prettyLabel(t.l))} <span>· ${fmtDate(t.d)}</span></span><span class="a">${signedEur(t.a, 0)}</span><button class="chip" style="margin-left:6px" data-a="setExc" data-id="${t.id}">À part</button></div>`).join("") : ""));
-  }
   // épargne
   const m = Math.max(1, ...tr.past.map((x) => Math.max(x.t.inc, x.t.out)));
   h += hcard(GREEN, "coins", "Ce que tu mets de côté", NL, `<div style="display:flex;justify-content:space-between;align-items:flex-end">${kpi(String(Math.max(0, tr.rate)), "% de tes revenus")}
@@ -353,6 +346,11 @@ function statsTrends() {
     const d = Math.round(((tr.year.cur - tr.year.prev) / tr.year.prev) * 100);
     h += hcard(GREEN, "in", "Cette année", `${todayStr().slice(0, 4)} vs ${+todayStr().slice(0, 4) - 1}`, `<div style="display:flex;gap:12px"><div style="flex:1">${kpi(noUnit(eur0(tr.year.cur)), "€")}<div class="s">dépensés à ce jour</div></div>
       <div style="flex:1"><div class="kpi" style="color:${d <= 0 ? GREEN : RED}">${d > 0 ? "+" : "−"}${Math.abs(d)} %</div><div class="s">par rapport à l’an dernier</div></div></div>`);
+  }
+  // mis à part (notaire, travaux…) : une simple ligne, le détail dans une fiche
+  if (tr.excTx.length || tr.bigTx.length) {
+    const excSum = tr.excTx.reduce((x, t) => x - t.a, 0);
+    h += section("", `<button class="row ind" data-a="excSheet">${ic({ color: "#8E6CEF", icon: "star" })}<div class="main"><div class="t">Mis à part</div><div class="s">${tr.excTx.length ? `Notaire, travaux… · ${tr.excTx.length}` : ""}${tr.bigTx.length ? `${tr.excTx.length ? " · " : ""}${tr.bigTx.length} à vérifier` : ""}</div></div><div class="v">${tr.excTx.length ? eur0(excSum) : ""}</div>${chev}</button>`);
   }
   return h + tools();
 }
@@ -732,6 +730,7 @@ const A = {
     const k = merchantKey(t.l);
     for (const x of S.tx) if (x.a <= -100 && merchantKey(x.l) === k) { x.c = "exceptionnel"; x.m = 1; }
     commit("Mis à part");
+    if (topSheet()) { closeAll(); setTimeout(() => A.excSheet(), 380); }
   },
   statsView: (d) => { ui.statsView = d.k; rerender(); },
   jMonth: (d) => { ui.jMonth = shiftMonth(ui.jMonth || todayStr().slice(0, 7), +d.k); rerender(); },
@@ -1749,6 +1748,12 @@ function screenCharges() {
     : `<div class="section"><button class="btn" data-a="charge">Ajouter une charge</button></div>`;
   return h;
 }
+A.excSheet = () => {
+  const tr = M.trends(S, todayStr(), ui.trN || 6);
+  const row = (t, btn) => `<div class="mini" style="padding:8px 0"><span class="n" data-a="tx" data-id="${t.id}" role="button">${esc(prettyLabel(t.l))} <span>· ${fmtDate(t.d)}</span></span><span class="a">${signedEur(t.a, 0)}</span>${btn ? `<button class="chip" style="margin-left:6px" data-a="setExc" data-id="${t.id}">À part</button>` : ""}</div>`;
+  openSheet("Mis à part", (tr.excTx.length ? section("Pas dans les dépenses de vie", `<div style="padding:4px 16px">${tr.excTx.map((t) => row(t)).join("")}</div>`, { foot: "Notaire, travaux… Pour en remettre une, change sa catégorie." }) : "")
+    + (tr.bigTx.length ? section("Grosses dépenses", `<div style="padding:4px 16px">${tr.bigTx.map((t) => row(t, true)).join("")}</div>`, { foot: "Un achat ponctuel ? « À part » le sort des moyennes." }) : ""));
+};
 A.charge = (d) => {
   const sp = M.simpleState(S), c = d.id ? sp.charges.find((x) => x.id === d.id) : null;
   const sh = openSheet(c ? c.name : "Nouvelle charge", amountField(c ? String(c.amount).replace(".", ",") : "")
