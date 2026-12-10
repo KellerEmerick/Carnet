@@ -13,7 +13,8 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.67";   // à augmenter à chaque mise à jour (et dans sw.js)
+const appFoot = () => `<div class="appfoot"><img src="icons/icon-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
+export const VERSION = "0.68";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -91,7 +92,7 @@ function banner(color, ico, t, s, attrs) {
 function screenWelcome(step = 1) {
   if (step === 1) {
     return `<div class="welcome"><img class="logo" src="icons/icon-192.png" alt="">
-      <h1>Bienvenue</h1><p>Tes comptes, ton budget et ce qu’il te restera à la paie. Tout reste dans ce téléphone.</p>
+      <h1>${APP_NAME}</h1><p>Nos comptes à deux, simplement : ce qu’il nous reste chaque mois, notre épargne, notre prêt. Tout reste dans ce téléphone.</p>
       <div class="section"><div class="group">
         ${Object.entries(PROFILES).map(([k, p]) => `<button class="row" data-a="pickProfile" data-k="${k}"><div class="main"><div class="t">Je suis ${esc(p.name)}</div></div>${chev}</button>`).join("")}
       </div></div></div>`;
@@ -463,7 +464,7 @@ function pageSettings() {
     h += section("Sauvegarde", `<button class="row" data-a="export"><div class="main">Exporter une sauvegarde</div>${chev}</button>
       <button class="row" data-a="restore"><div class="main">Restaurer une sauvegarde</div>${chev}</button>`);
     h += section("", `<button class="row" data-a="wipe"><div class="main bad">Tout effacer</div></button>`);
-    return h + `<p class="foot" style="text-align:center;margin-bottom:24px">${APP_NAME} · version ${VERSION}</p>`;
+    return h + `${appFoot()}`;
   }
   h += section("Banque principale", `<button class="row" data-a="askBank"><div class="main">Banque</div><div class="v muted">${esc(S.mainBank || "à choisir")}</div>${chev}</button>`);
   h += section("Paie", `<div class="field"><label for="pm">Calcul</label><select id="pm" data-in="payModeSel">
@@ -492,7 +493,7 @@ function pageSettings() {
     <button class="row" data-a="backups"><div class="main">Copies automatiques</div>${chev}</button>`,
   { foot: "Tout est enregistré dans ce téléphone. Exporte une sauvegarde dans Fichiers → iCloud Drive après chaque import du mois." });
   h += section("", `<button class="row" data-a="wipe"><div class="main bad">Tout effacer</div></button>`);
-  h += `<p class="foot" style="text-align:center;margin-bottom:24px">${APP_NAME} · version ${VERSION}</p>`;
+  h += `${appFoot()}`;
   return h;
 }
 
@@ -1819,15 +1820,22 @@ function finishSetup() {
     + `<div class="section"><button class="btn tinted" data-a="import">${icon("down", 20)} Importer mes anciens relevés</button></div>`, { doneLabel: "OK" });
 }
 
+/** Une petite phrase sur le mois, pour donner le ton (sans suivi au jour le jour). */
+function moodLine(left, m) {
+  const days = Math.max(1, daysIn(m) - +todayStr().slice(8, 10) + 1), pd = left / days;
+  const [c, t] = left < 0 ? [RED, "On a dépassé : on rééquilibre un peu ?"] : pd < 10 ? [ORANGE, "Serré ce mois-ci, on tient bon."] : pd < 25 ? ["#E3B341", "Ça passe, garde un œil dessus."] : [GREEN, "Tranquille ce mois-ci."];
+  return `<div class="mood"><i style="background:${c}"></i>${t}</div>`;
+}
 function screenSMois() {
   const m = ui.sMonth || curMonth(), r = M.simpleMonth(S, m), isCur = m === curMonth();
-  let h = titlebar("Mon mois", { acts: eyeBtn() + avatarBtn() });
+  const hr = new Date().getHours();
+  let h = titlebar("Mon mois", { pre: isCur ? `${hr < 5 || hr >= 18 ? "Bonsoir" : "Bonjour"} ${esc(me().name)}` : "", acts: eyeBtn() + avatarBtn() });
   h += `<div class="stepper"><button class="iconbtn" data-a="sMonth" data-k="-1" aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button>
     <div class="ttl">${esc(monthLabel(m))}${isCur ? `<div class="s">ce mois-ci</div>` : ""}</div>
     <button class="iconbtn" data-a="sMonth" data-k="1" aria-label="Mois suivant">${icon("chev", 18, 2.6)}</button></div>`;
   const per = Math.max(0, r.left) / daysIn(m);
   h += `<div class="sum"><div class="lbl">Il te reste pour vivre</div><div class="big ${r.left < 0 ? "bad" : ""}">${eur0(r.left)}</div>
-    <div class="per">sur <b class="num">${eur0(r.income)}</b> de rentrées ce mois-ci</div></div>`;
+    <div class="per">sur <b class="num">${eur0(r.income)}</b> de rentrées ce mois-ci</div>${isCur && r.income > 0 ? moodLine(r.left, m) : ""}</div>`;
   h += `<div class="section"><button class="btn big-add" data-a="sLine" data-k="exp">${icon("plus", 22, 2.6)} Ajouter une dépense</button></div>`;
   // barre : où part la paie
   if (r.income > 0) {
