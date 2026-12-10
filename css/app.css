@@ -356,3 +356,7 @@ img, svg { -webkit-user-drag: none; }
 .svrow input { border: 0; background: transparent; color: inherit; font: inherit; font-size: 17px; min-width: 0; padding: 12px 0; }
 .svrow input[name="sb"], .svrow input[name="sm"] { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .svrow input:focus { outline: none; }
+/* Mon mois : légende de la barre, 2 colonnes lisibles */
+.legend.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 14px; }
+.legend.keys > span { flex: none; overflow: visible; white-space: nowrap; min-width: 0; }
+.legend.keys > span .num { color: var(--ink); font-weight: 600; }

@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.62";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.63";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1785,7 +1785,7 @@ function screenSMois() {
     const seg = [[r.charges, "#5E6AD2", "Charges"], [r.save, BLUE, "Épargne"], [r.expOther, ORANGE, "Prévu"], [Math.max(0, r.left), GREEN, "Pour vivre"]].filter((x) => x[0] > 0);
     const tot = Math.max(r.income, seg.reduce((s, x) => s + x[0], 0));
     h += `<div class="hc"><div class="split">${seg.map(([v, c]) => `<i style="flex:${v / tot};background:${c}"></i>`).join("")}</div>
-      <div class="legend">${seg.map(([v, c, l]) => `<span><b style="color:${c}">●</b> ${l} ${eur0(v)}</span>`).join("")}</div></div>`;
+      <div class="legend keys">${seg.map(([v, c, l]) => `<span><b style="color:${c}">●</b> ${l} <span class="num">${eur0(v)}</span></span>`).join("")}</div></div>`;
   }
   const needP = S.features.primes && !r.primeSet, needC = !M.simpleState(S).noCaf && !r.cafSet;
   if (isCur && (needP || needC)) h += banner(GREEN, "plus", needP ? `Ajoute ta ${deMois(shiftMonth(m, -1), "prime")}${needC ? " et ta CAF" : ""}` : `Ajoute ta CAF de ${monthLabel(m).split(" ")[0].toLowerCase()}`, needC && !needP ? "Prime d’activité : le montant est gardé 3 mois" : "Mets 0 s’il n’y en a pas ce mois-ci", `data-a="sVal" data-k="${needP ? "prime" : "caf"}"`);
