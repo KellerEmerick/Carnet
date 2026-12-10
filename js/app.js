@@ -14,7 +14,7 @@ import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
 const appFoot = () => `<div class="appfoot"><img src="icons/icon-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.69";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.70";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1819,13 +1819,6 @@ function finishSetup() {
     { foot: "Chaque mois : ajoute tes dépenses du mois avec le gros bouton bleu" + (S.features.primes ? ", ta prime" : "") + " et ta CAF quand l’app te la demande. Pour les stats, importe tes anciens relevés quand tu veux (onglet Stats)." })
     + `<div class="section"><button class="btn tinted" data-a="import">${icon("down", 20)} Importer mes anciens relevés</button></div>`, { doneLabel: "OK" });
 }
-
-/** Une petite phrase sur le mois, pour donner le ton (sans suivi au jour le jour). */
-function moodLine(left, m) {
-  const days = Math.max(1, daysIn(m) - +todayStr().slice(8, 10) + 1), pd = left / days;
-  const [c, t] = left < 0 ? [RED, "On a dépassé : on rééquilibre un peu ?"] : pd < 10 ? [ORANGE, "Serré ce mois-ci, on tient bon."] : pd < 25 ? ["#E3B341", "Ça passe, garde un œil dessus."] : [GREEN, "Tranquille ce mois-ci."];
-  return `<div class="mood"><i style="background:${c}"></i>${t}</div>`;
-}
 function screenSMois() {
   const m = ui.sMonth || curMonth(), r = M.simpleMonth(S, m), isCur = m === curMonth();
   const hr = new Date().getHours();
@@ -1835,7 +1828,7 @@ function screenSMois() {
     <button class="iconbtn" data-a="sMonth" data-k="1" aria-label="Mois suivant">${icon("chev", 18, 2.6)}</button></div>`;
   const per = Math.max(0, r.left) / daysIn(m);
   h += `<div class="sum"><div class="lbl">Il te reste pour vivre</div><div class="big ${r.left < 0 ? "bad" : ""}">${eur0(r.left)}</div>
-    <div class="per">sur <b class="num">${eur0(r.income)}</b> de rentrées ce mois-ci</div>${isCur && r.income > 0 ? moodLine(r.left, m) : ""}</div>`;
+    <div class="per">sur <b class="num">${eur0(r.income)}</b> de rentrées ce mois-ci</div></div>`;
   h += `<div class="section"><button class="btn big-add" data-a="sLine" data-k="exp">${icon("plus", 22, 2.6)} Ajouter une dépense</button></div>`;
   // barre : où part la paie
   if (r.income > 0) {

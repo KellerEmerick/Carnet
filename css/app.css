@@ -365,8 +365,6 @@ img, svg { -webkit-user-drag: none; }
 .nav.flat { position: static; height: 24px; margin: 0; padding: 0; }
 .nav.flat::before, .nav.flat .small-title { display: none; }
 /* un peu d'âme : humeur du mois, pied de page avec le logo */
-.mood { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 15px; font-weight: 500; color: var(--ink); }
-.mood i { width: 9px; height: 9px; border-radius: 5px; flex: none; }
 .appfoot { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 8px 0 28px; color: var(--ink2); font-size: 13px; }
 .appfoot img { width: 44px; height: 44px; border-radius: 11px; margin-bottom: 4px; box-shadow: 0 6px 16px rgba(0,0,0,.18); }
 .appfoot b { color: var(--ink); font-size: 15px; }
