@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.46 | 10 déc. 2026 | Enveloppes comparées à ta moyenne des 6 derniers mois (barre + tendance ↑↓ %) quand il n’y a pas de budget ; carte Abonnements (par mois et par an) ; onglet Joint de retour en mode simple |
 | 0.45 | 10 déc. 2026 | Stats : « Mis à part » devient une ligne en bas des tendances, le détail s’ouvre dans une fiche |
 | 0.44 | 10 déc. 2026 | Mon mois : gros bouton « Ajouter une dépense prévue » sous le reste, et bouton + en bas |
 | 0.43 | 10 déc. 2026 | Mes primes : saisies au mois reçu, rangées au mois gagné (décalage d’un mois corrigé pour les primes déjà saisies) ; elles comptent dans Mon mois du mois reçu |

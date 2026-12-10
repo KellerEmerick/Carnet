@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.45";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.46";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -256,13 +256,16 @@ function statsBudget(ps) {
     <div style="border-top:.5px solid var(--sep);margin-top:6px;padding-top:6px;font-size:13px" class="muted">Rentrées <b class="num pos">${signedEur(t.inc, 0)}</b></div></div></div></div>`;
   const prog = p.start <= todayStr() && p.end >= todayStr() ? b.progress : 1;
   h += section("Enveloppes", b.rows.length ? b.rows.map((r) => {
-    const ratio = r.budget ? r.spent / r.budget : 0;
-    const left = r.budget ? (r.spent < r.budget ? `reste ${eur0(r.budget - r.spent)}` : r.spent === r.budget ? "pile le budget" : `${eur0(r.spent - r.budget)} de trop`) : "Pas de budget · toucher pour en fixer un";
+    // enveloppe = budget fixé, sinon ta moyenne des 6 derniers mois
+    const env = r.budget || r.avg, ratio = env ? r.spent / env : 0;
+    const left = r.budget ? (r.spent < r.budget ? `reste ${eur0(r.budget - r.spent)}` : r.spent === r.budget ? "pile le budget" : `${eur0(r.spent - r.budget)} de trop`)
+      : r.avg ? (r.spent <= r.avg ? `${eur0(r.avg - r.spent)} sous ta moyenne` : `${eur0(r.spent - r.avg)} au-dessus de ta moyenne`) : "Pas de budget · toucher pour en fixer un";
+    const tr = r.avg && prog >= 1 ? Math.round(((r.spent - r.avg) / r.avg) * 100) : null;
     return `<button class="row ind" data-a="catBudget" data-id="${r.id}">${ic(r)}
       <div class="main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(r.name)}</span>
-      <span class="num" style="font-size:15px;font-weight:600">${eur0(r.spent)}${r.budget ? `<span class="muted" style="font-weight:400"> / ${eur0(r.budget)}</span>` : ""}</span></div>
-      ${r.budget ? `<div style="margin:6px 0 3px">${bar(ratio, budgetColor(ratio, prog), prog)}</div>` : ""}<div class="s ${r.budget && ratio > 1 ? "bad" : ""}">${left}</div></div></button>`;
-  }).join("") : `<div class="row muted">Aucune dépense ce mois-ci.</div>`, { foot: "Le trait sur les barres montre où tu en es dans le mois." });
+      <span class="num" style="font-size:15px;font-weight:600">${eur0(r.spent)}${env ? `<span class="muted" style="font-weight:400"> / ${eur0(env)}${r.budget ? "" : " moy."}</span>` : ""}</span></div>
+      ${env ? `<div style="margin:6px 0 3px">${bar(ratio, budgetColor(ratio, prog), prog)}</div>` : ""}<div class="s ${ratio > 1 ? "bad" : ""}" style="display:flex;justify-content:space-between"><span>${left}</span>${tr != null && tr !== 0 ? `<b style="color:${tr > 0 ? RED : GREEN}">${tr > 0 ? "↑" : "↓"} ${Math.abs(tr)} %</b>` : ""}</div></div></button>`;
+  }).join("") : `<div class="row muted">Aucune dépense ce mois-ci.</div>`, { foot: "Sans budget, l’enveloppe est ta moyenne des 6 derniers mois. Le trait montre où tu en es dans le mois. Touche une catégorie pour fixer ton propre budget." });
   const sal = M.salaryInfo(S);
   const rec = M.recurring(S).filter((r) => !(r.pos && sal.kw && norm(r.label).includes(norm(sal.kw))));
   if (rec.length) {
@@ -313,13 +316,10 @@ function statsTrends() {
   }).join(""));
   const mers = tr.merchants.filter((x) => x.c !== "versjoint");
   if (mers.length) h += section("Où va ton argent", mers.map((x) => `<div class="row ind">${ic(cat(x.c))}<div class="main"><div class="t">${esc(prettyLabel(x.l))}</div><div class="s">${plural(x.n, "fois", "fois")} en 6 mois</div></div><div class="v">${eur0(x.total)}</div></div>`).join(""));
-  // abonnements
-  const subs = M.subscriptions(S);
-  if (subs.length) {
-    const tot = subs.reduce((s, x) => s + x.amount, 0);
-    h += hcard(BLUE, "play", "Abonnements", `${subs.length} en cours`, `${kpi(noUnit(eur0(tot)), "€ / mois")}<div class="s num" style="margin:2px 0 8px">soit ${eur0(tot * 12)} par an</div>
-      ${subs.slice(0, 6).map((x) => `<div class="mini">${ic(cat(x.c), "sm")}<span class="n">${esc(x.name)}</span><span class="a">${eur(x.amount)}</span></div>`).join("")}`);
-  }
+  // abonnements (maquette) : par mois, par an, et la liste
+  const sub = M.subsSummary(S);
+  if (sub.list.length) h += hcard("#A84FE0", "play", "Abonnements", `${sub.list.length} en cours`, `<div>${kpi(noUnit(eur0(sub.perMonth)), "€ / mois")}</div><div class="s" style="margin:2px 0 8px">soit ${eur0(sub.perYear)} par an</div>`
+    + sub.list.slice(0, 8).map((f) => `<div class="mini" data-a="fixed" data-k="${esc(f.key)}" role="button" tabindex="0">${ic(cat(f.c), "sm")}<span class="n">${esc(f.name)}</span><span class="a">${eur(f.perMonth)}</span></div>`).join(""));
   // habitudes
   if (tr.wd.some((v) => v > 0)) {
     const wdN = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
@@ -544,7 +544,7 @@ const SCREENS = { home: screenHome, ops: screenOps, stats: screenStats, joint: s
 const PAGES = { settings: pageSettings, cats: pageCats, goals: pageGoals, primes: pagePrimes, bilans: pageBilans, reimb: pageReimb };
 const TABS = { smois: ["Mon mois", "home"], charges: ["Charges", "doc"], home: ["Résumé", "home"], ops: ["Opérations", "list", "Opés"], stats: ["Stats", "pie"], joint: ["Joint", "cart"], patrimoine: ["Patrimoine", "bank", "Avoirs"] };
 const tabLabel = (k) => (isSimple() && k === "patrimoine" ? ["Épargne", "coins", "Épargne"] : TABS[k]);
-const tabs = () => (isSimple() ? ["smois", "charges", "stats", "patrimoine"] : ["home", "ops", "stats", "joint", ...(S.features.patrimoine ? ["patrimoine"] : [])]);
+const tabs = () => (isSimple() ? ["smois", "charges", "stats", ...(S.features.joint ? ["joint"] : []), "patrimoine"] : ["home", "ops", "stats", "joint", ...(S.features.patrimoine ? ["patrimoine"] : [])]);
 
 function render() {
   document.body.classList.toggle("discret", !!S.privacy);

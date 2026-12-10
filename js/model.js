@@ -398,9 +398,13 @@ export function forecast(state, today = todayStr()) {
 // ---------------------------------------------------------------- budget par catégorie
 export function budget(state, p, today = todayStr()) {
   const t = totals(state, p);
-  const rows = state.categories.filter((c) => !["revenus", "aides", "interne", "change", "dd", ...SAVE_REAL].includes(c.id))
-    .map((c) => ({ ...c, spent: r2(t.byCat[c.id] || 0), budget: Number(c.budget) || 0 }))
-    .filter((c) => c.spent > 0 || c.budget > 0)
+  // moyenne des 6 mois complets avant celui-ci : sert d'enveloppe quand aucun budget n'est fixé
+  const prev = months(state, today).filter((x) => x.end < p.start).slice(-6);
+  const avg = {};
+  for (const x of prev) for (const [c, v] of Object.entries(totals(state, x).byCat)) avg[c] = (avg[c] || 0) + v / prev.length;
+  const rows = state.categories.filter((c) => !["revenus", "aides", "interne", "change", "dd", ...SAVE_REAL, ...EXCEPTIONAL].includes(c.id))
+    .map((c) => ({ ...c, spent: r2(t.byCat[c.id] || 0), budget: Number(c.budget) || 0, avg: Math.round(avg[c.id] || 0) }))
+    .filter((c) => c.spent > 0 || c.budget > 0 || c.avg >= 10)
     .sort((a, b) => b.spent - a.spent);
   const span = daysBetween(p.start, p.end) + 1, gone = Math.min(span, Math.max(0, daysBetween(p.start, today) + 1));
   return { rows, totals: t, progress: gone / span };
@@ -469,6 +473,13 @@ export { longDate };
 export function pastPeriods(state, n = 6, today = todayStr()) {
   const ps = months(state, today).filter((p) => p.end < today);
   return ps.slice(-n).map((p) => ({ ...p, t: totals(state, p) }));
+}
+
+/** Abonnements en cours (repérés dans les relevés) : total par mois et par an. */
+export function subsSummary(state, today = todayStr()) {
+  const list = recurring(state, today).filter((f) => !f.pos && ["abonnements", "sport"].includes(f.c) && f.rhythm === "chaque mois").sort((a, b) => b.perMonth - a.perMonth);
+  const perMonth = r2(list.reduce((s, f) => s + f.perMonth, 0));
+  return { list, perMonth, perYear: r2(perMonth * 12) };
 }
 
 export function trends(state, today = todayStr(), nMonths = 6) {
