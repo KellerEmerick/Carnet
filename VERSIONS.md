@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.62 | 10 déc. 2026 | Premier départ en 5 étapes : salaire, charges fixes, CAF et épargne mensuelle, comptes d’épargne (solde + versement mensuel), prêt immo (PDF ou à la main), puis récapitulatif. Cours des actions mis à jour tout seuls une fois par jour (bouton retiré). |
 | 0.61 | 10 déc. 2026 | Le bandeau sombre du haut n’apparaît plus quand on est tout en haut de l’écran (vérifié aussi à la fin du défilement et au retour dans l’app). |
 | 0.60 | 10 déc. 2026 | Prêt immo : plusieurs prêts saisis à la main (« Ajouter un autre prêt »), mensualités et restant dû additionnés ; mensualité exacte facultative. |
 | 0.59 | 10 déc. 2026 | Prêt immo : import des tableaux d’amortissement PDF (un par prêt), restant dû exact chaque mois, détail par prêt. La charge fixe « Prêt immo » suit la mensualité. |

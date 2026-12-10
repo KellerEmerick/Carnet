@@ -348,3 +348,11 @@ img, svg { -webkit-user-drag: none; }
 .fixmini .fx + .fx { border-top: .5px solid var(--sep); }
 .fixmini .fx i { font-style: normal; color: var(--ink3); }
 .fixmini .fx b { font-weight: 600; color: var(--ink); }
+/* premier départ : comptes d'épargne (nom · solde · + / mois) */
+.svrow { display: grid; grid-template-columns: 1fr 82px 70px; gap: 8px; align-items: center; min-height: 50px; padding: 0 16px; border-bottom: .5px solid var(--sep); }
+.svrow:last-child { border-bottom: 0; }
+.svrow.svh { min-height: 30px; font-size: 12px; font-weight: 600; color: var(--ink2); text-transform: uppercase; letter-spacing: .02em; }
+.svrow.svh span:not(:first-child) { text-align: right; }
+.svrow input { border: 0; background: transparent; color: inherit; font: inherit; font-size: 17px; min-width: 0; padding: 12px 0; }
+.svrow input[name="sb"], .svrow input[name="sm"] { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.svrow input:focus { outline: none; }
