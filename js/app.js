@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.24";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.25";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -380,7 +380,7 @@ function screenPatrimoine() {
   if (hist.length > 1) h += `<div style="margin:0 16px 4px">${spark(hist.map(([, v]) => v.net), nw.net >= (prev || 0) ? GREEN : RED)}</div>
     <div style="display:flex;justify-content:space-between;margin:0 18px 18px" class="s">${[hist[0], hist[Math.floor(hist.length / 2)], hist[hist.length - 1]].map(([mm]) => `<span>${MONTHS_S[+mm.slice(5, 7) - 1]}</span>`).join("")}</div>`;
   else h += `<div style="height:10px"></div>`;
-  const groups = [["courant", "Comptes courants", "bank", BLUE], ["joint", "Compte joint", "cart", "#2DB24F"], ["livret", "Épargne", "coins", BLUE], ["invest", "Investissements", "in", GREEN], ["credit", "Immobilier et crédits", "key", "#34407A"]];
+  const groups = [["courant", "Comptes courants", "bank", BLUE], ["joint", "Compte joint", "cart", "#2DB24F"], ["livret", "Épargne", "coins", BLUE], ["especes", "Espèces", "cash", "#2DB24F"], ["invest", "Investissements", "in", GREEN], ["credit", "Immobilier et crédits", "key", "#34407A"]];
   for (const [type, label, ico, color] of groups) {
     if (type === "credit" && !S.features.credit) continue;
     const rows = nw.rows.filter((r) => r.acc.type === type);
@@ -1017,10 +1017,16 @@ function accountSheet(acc = null) {
   const types = Object.entries(ACCOUNT_TYPES).filter(([k]) => (k !== "credit" || S.features.credit) && (k !== "invest" || S.features.invest));
   let body = section("", `<div class="field"><label>Nom</label><input name="name" value="${esc(a.name)}" placeholder="Ex. Livret A"></div>
     <div class="field"><label>Type</label><select name="type">${types.map(([k, t]) => `<option value="${k}" ${k === a.type ? "selected" : ""}>${t.label}</option>`).join("")}</select></div>
-    <div class="field"><label>Banque</label><input name="bank" value="${esc(a.bank || "")}" placeholder="facultatif"></div>
+    ${a.type === "especes" ? "" : `<div class="field"><label>Banque</label><input name="bank" value="${esc(a.bank || "")}" placeholder="facultatif"></div>`}
     ${a.type === "courant" || a.type === "joint" ? `<div class="field"><label>Découvert autorisé</label><input name="overdraft" inputmode="decimal" value="${a.overdraft || ""}" placeholder="0"><span class="muted">€</span></div>` : ""}
     ${a.type === "livret" ? `<div class="field"><label>Plafond</label><input name="cap" inputmode="decimal" value="${a.cap || ""}" placeholder="ex. 22 950"><span class="muted">€</span></div>` : ""}`);
-  if (!isNew && a.type === "invest") {
+  if (!isNew && a.type === "especes") {
+    const b = M.balanceAt(S, a) || 0, log = (a.cashLog || []).slice(-8).reverse();
+    body += `<div class="sum" style="margin:4px 8px 10px"><div class="lbl">Tu as de côté</div><div class="big">${eur(b)}</div></div>
+      <div class="section" style="display:flex;gap:10px"><button class="btn tinted" style="flex:1" data-a="cashMove" data-id="${a.id}" data-k="1">${icon("plus", 18, 2.4)} Ajouter</button>
+      <button class="btn tinted" style="flex:1" data-a="cashMove" data-id="${a.id}" data-k="-1">Retirer</button></div>`;
+    if (log.length) body += section("Derniers mouvements", log.map((m) => `<div class="row"><div class="main"><div class="t">${m.a > 0 ? "Ajouté" : "Retiré"}</div><div class="s">${fmtDate(m.d)}</div></div><div class="v num ${m.a > 0 ? "pos" : ""}">${signedEur(m.a)}</div></div>`).join(""));
+  } else if (!isNew && a.type === "invest") {
     const ps = S.positions.filter((p) => p.acc === a.id);
     body += section("Lignes", ps.map((p) => {
       const v = (p.qty || 0) * (p.price || 0), pv = p.pru ? v - p.qty * p.pru : null;
@@ -1054,10 +1060,26 @@ function accountSheet(acc = null) {
       }
       commit(isNew ? "Compte ajouté" : "Enregistré");
       if (isNew && ["credit", "invest"].includes(target.type)) setTimeout(() => accountSheet(target), 450);
-      else if (isNew) setTimeout(() => balanceSheet(target), 450);
+      else if (isNew) setTimeout(() => balanceSheet(target, target.type === "especes" ? "Combien as-tu en espèces de côté aujourd’hui ? Ensuite, « Ajouter » ou « Retirer » dans ce compte." : ""), 450);
     },
   });
 }
+/** Espèces : ajouter ou retirer de l'argent mis de côté (ce n'est ni une dépense ni un revenu). */
+A.cashMove = (d) => {
+  const acc = S.accounts.find((a) => a.id === d.id), sign = +d.k;
+  const sh = openSheet(sign > 0 ? "Ajouter des espèces" : "Retirer des espèces", amountField(), {
+    stack: true, doneLabel: sign > 0 ? "Ajouter" : "Retirer",
+    done: () => {
+      const v = Math.abs(parseAmount(sheetVal("a", sh)));
+      if (!v) { toast("Indique un montant"); return false; }
+      const cur = M.balanceAt(S, acc) || 0;
+      acc.anchor = { date: todayStr(), bal: Math.round((cur + sign * v) * 100) / 100, src: "saisi", at: Date.now() };
+      acc.cashLog = [...(acc.cashLog || []), { d: todayStr(), a: sign * v }].slice(-50);
+      closeAll(); commit(sign > 0 ? `${eur(v)} mis de côté` : `${eur(v)} retirés`);
+      setTimeout(() => accountSheet(acc), 420);
+    },
+  });
+};
 A.delAccount = (d) => {
   const a = S.accounts.find((x) => x.id === d.id);
   const n = S.tx.filter((t) => t.acc === a.id).length;
