@@ -11,13 +11,20 @@
   --spring: cubic-bezier(.22,1.2,.36,1);
   color-scheme: light dark;
 }
+:root.light { color-scheme: light; }
+:root.dark { color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
     --bg: #000; --card: #1C1C1E; --ink: #fff; --ink2: rgba(235,235,245,.62); --ink3: rgba(235,235,245,.3);
     --sep: rgba(84,84,88,.55); --accent: #1FA3B3; --green: #34D35E; --orange: #FFA733; --red: #FF5A50; --fill: rgba(118,118,128,.24);
     --glass: rgba(44,44,48,.55); --glass-edge: rgba(255,255,255,.13); --glass-hi: rgba(255,255,255,.16); --glass-shadow: 0 10px 34px rgba(0,0,0,.5);
   }
 }
+:root.dark {
+    --bg: #000; --card: #1C1C1E; --ink: #fff; --ink2: rgba(235,235,245,.62); --ink3: rgba(235,235,245,.3);
+    --sep: rgba(84,84,88,.55); --accent: #1FA3B3; --green: #34D35E; --orange: #FFA733; --red: #FF5A50; --fill: rgba(118,118,128,.24);
+    --glass: rgba(44,44,48,.55); --glass-edge: rgba(255,255,255,.13); --glass-hi: rgba(255,255,255,.16); --glass-shadow: 0 10px 34px rgba(0,0,0,.5);
+  }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.42 var(--font); -webkit-text-size-adjust: 100%; letter-spacing: -.2px; }
 body { min-height: 100vh; overscroll-behavior-y: none; }
@@ -140,7 +147,8 @@ button.row:active { background: var(--fill); }
 .seg button { flex: 1; border: 0; background: none; padding: 7px 14px; border-radius: 19px; font-size: 14px; font-weight: 600; white-space: nowrap; min-height: 38px;
   transition: background .25s, box-shadow .25s; }
 .seg button.on { background: var(--card); box-shadow: 0 2px 10px rgba(0,0,0,.1); }
-@media (prefers-color-scheme: dark) { .seg button.on { background: #5A5A5E; } }
+@media (prefers-color-scheme: dark) { :root:not(.light) .seg button.on { background: #5A5A5E; } }
+:root.dark .seg button.on { background: #5A5A5E; }
 .switch { position: relative; width: 64px; height: 30px; flex: none; }
 .switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; z-index: 1; cursor: pointer; }
 .switch i { position: absolute; inset: 0; border-radius: 15px; background: var(--fill); transition: background .25s; }
@@ -272,12 +280,17 @@ body.discret .stat3 b { filter: blur(9px); transition: filter .2s; }
   --rim-out: 0 0 0 .5px rgba(0,0,0,.06);
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
     --rim-fill: inset 0 0 0 1px rgba(255,255,255,.22), inset 0 1.5px 0 rgba(255,255,255,.32), inset 0 -1px 0 rgba(0,0,0,.2);
     --rim-card: inset 0 0 0 .5px rgba(255,255,255,.09), inset 0 1px 0 rgba(255,255,255,.07);
     --rim-out: 0 0 0 1px rgba(0,0,0,.55);
   }
 }
+:root.dark {
+    --rim-fill: inset 0 0 0 1px rgba(255,255,255,.22), inset 0 1.5px 0 rgba(255,255,255,.32), inset 0 -1px 0 rgba(0,0,0,.2);
+    --rim-card: inset 0 0 0 .5px rgba(255,255,255,.09), inset 0 1px 0 rgba(255,255,255,.07);
+    --rim-out: 0 0 0 1px rgba(0,0,0,.55);
+  }
 /* boutons pleins (bleus) */
 .btn:not(.tinted):not(.danger), .sheet .sh .iconbtn.done, .chips button.on { box-shadow: var(--rim-fill), var(--rim-out); }
 .fab { box-shadow: var(--rim-fill), var(--rim-out), 0 4px 12px rgba(0,0,0,.18) !important; }

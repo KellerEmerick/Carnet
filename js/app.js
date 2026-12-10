@@ -13,8 +13,15 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
+function theme() { try { return localStorage.getItem("carnet-theme") || "auto"; } catch { return "auto"; } }
+function applyTheme() {
+  const t = theme(), r = document.documentElement;
+  r.classList.toggle("dark", t === "dark"); r.classList.toggle("light", t === "light");
+  const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
+}
 const appFoot = () => `<div class="appfoot"><img src="icons/icon-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.71";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.72";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#12808E", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -456,6 +463,9 @@ function screenPatrimoine() {
 function pageSettings() {
   let h = titlebar("Réglages", { back: "Retour" });
   h += section("Profil", `<div class="row"><div class="main">Profil</div><div class="v muted">${esc(me().name)}</div></div>`);
+  const th = theme();
+  h += section("Apparence", `<div style="padding:10px 12px"><div class="seg" style="margin:0">${[["auto", "Auto"], ["light", "Clair"], ["dark", "Sombre"]].map(([k, l]) =>
+    `<button data-a="setTheme" data-k="${k}" class="${th === k ? "on" : ""}">${l}</button>`).join("")}</div></div>`, { foot: "Auto : comme le téléphone (clair le jour, sombre le soir si l’iPhone est réglé ainsi)." });
   h += section("Mon départ", `${isSimple() ? `<button class="row" data-a="redoSetup"><div class="main">Refaire le départ</div><div class="v muted">salaire et charges</div>${chev}</button>` : ""}`,
   { foot: "Ton salaire et tes charges fixes de départ." });
   if (isSimple()) {
@@ -551,7 +561,8 @@ function pageReimb() {
 const SCREENS = { home: screenHome, ops: screenOps, stats: screenStats, joint: screenJoint, patrimoine: screenPatrimoine, smois: screenSMois, charges: screenCharges };
 const PAGES = { settings: pageSettings, cats: pageCats, goals: pageGoals, primes: pagePrimes, bilans: pageBilans, reimb: pageReimb };
 const TABS = { smois: ["Mon mois", "home"], charges: ["Charges", "doc"], home: ["Résumé", "home"], ops: ["Opérations", "list", "Opés"], stats: ["Stats", "pie"], joint: ["Joint", "cart"], patrimoine: ["Patrimoine", "bank", "Avoirs"] };
-const tabLabel = (k) => (isSimple() && k === "patrimoine" ? ["Épargne", "coins", "Épargne"] : TABS[k]);
+const TAB_ICONS = { smois: "month", charges: "sheet", stats: "bars", joint: "links", patrimoine: "stack" };
+const tabLabel = (k) => { const t = isSimple() && k === "patrimoine" ? ["Épargne", "coins", "Épargne"] : [...TABS[k]]; if (isSimple()) t[1] = TAB_ICONS[k] || t[1]; return t; };
 const tabs = () => (isSimple() ? ["smois", "charges", "stats", ...(S.features.joint ? ["joint"] : []), "patrimoine"] : ["home", "ops", "stats", "joint", ...(S.features.patrimoine ? ["patrimoine"] : [])]);
 
 function render() {
@@ -2022,6 +2033,10 @@ A.redoSetup = () => { M.simpleState(S).setup = false; ui.setup = 1; ui.page = nu
 A.jointAdd = (d) => jointSheet(d.k);
 A.jointEdit = (d) => { const t = S.tx.find((x) => x.id === d.id); if (t) jointSheet(null, t); };
 A.jointDel = (d) => { S.tx = S.tx.filter((x) => x.id !== d.id); closeAll(); commit("Supprimé"); };
+// Apparence : réglage propre à ce téléphone (pas une donnée de compte)
+A.setTheme = (d) => { try { localStorage.setItem("carnet-theme", d.k); } catch {} applyTheme(); render(); };
+applyTheme();
+
 // ------------------------------------------------------------------ erreurs inattendues
 function showError(err) {
   const msg = (err && (err.message || err.reason?.message || err.reason)) || String(err);

@@ -28,6 +28,12 @@ export const ICONS = {
   baby: '<circle cx="12" cy="12" r="8.5"/><path d="M9 11h.01M15 11h.01M9.5 15c1.4 1.2 3.6 1.2 5 0"/>',
   wrench: '<path d="M14.5 4.5a4.5 4.5 0 0 0-5.6 5.8L3.5 15.7a2 2 0 0 0 2.8 2.8l5.4-5.4a4.5 4.5 0 0 0 5.8-5.6l-2.7 2.7-2.6-.5-.5-2.6z"/>',
   cash: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>',
+  // barre d'onglets : même style que le logo (formes géométriques, coins arrondis nets)
+  month: '<rect x="3.5" y="4.5" width="17" height="16" rx="3.5"/><path d="M3.5 9.5h17M8 3v3M16 3v3"/><rect x="7.5" y="13" width="4" height="4" rx="1"/>',
+  sheet: '<rect x="5" y="3" width="14" height="18" rx="3.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>',
+  bars: '<rect x="3.5" y="12" width="4.5" height="8.5" rx="1.6"/><rect x="9.75" y="7" width="4.5" height="13.5" rx="1.6"/><rect x="16" y="3.5" width="4.5" height="17" rx="1.6"/>',
+  links: '<rect x="3" y="7" width="10" height="10" rx="2.6" transform="rotate(45 8 12)"/><rect x="11" y="7" width="10" height="10" rx="2.6" transform="rotate(45 16 12)"/>',
+  stack: '<rect x="4" y="14.5" width="16" height="6" rx="2.2"/><rect x="5.5" y="8.5" width="13" height="6" rx="2.2"/><rect x="7" y="2.5" width="10" height="6" rx="2.2"/>',
   // interface
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>',
   list: '<path d="M8.5 6H21M8.5 12H21M8.5 18H21"/><circle cx="4" cy="6" r="1.1"/><circle cx="4" cy="12" r="1.1"/><circle cx="4" cy="18" r="1.1"/>',
