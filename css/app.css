@@ -329,3 +329,15 @@ img, svg { -webkit-user-drag: none; }
 .chip { border: 0; background: var(--card); color: inherit; border-radius: 16px; padding: 7px 14px; font-size: 14px; font-weight: 600; white-space: nowrap; min-height: 34px; }
 .chip.on { background: var(--accent); color: #fff; }
 .mini .chip { padding: 5px 10px; min-height: 30px; font-size: 13px; background: var(--fill); color: var(--accent); }
+
+/* Mode simple */
+.chrow { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 16px; border-bottom: .5px solid var(--sep); }
+.chrow:last-child { border-bottom: 0; }
+.chrow input { border: 0; background: transparent; color: inherit; font: inherit; font-size: 17px; min-width: 0; padding: 12px 0; }
+.chrow input[name="cn"] { flex: 1; }
+.chrow input[name="ca"] { width: 84px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.chrow input:focus { outline: none; }
+.split { display: flex; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; }
+.split i { display: block; min-width: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--ink2); }
+.legend b { font-size: 11px; }

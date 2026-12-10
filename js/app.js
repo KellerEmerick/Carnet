@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.33";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.34";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -395,7 +395,7 @@ function firstName(label) {
 // ------------------------------------------------------------------ Patrimoine
 function screenPatrimoine() {
   const nw = M.netWorth(S);
-  let h = titlebar("Patrimoine", { acts: plusBtn("addAccount", "Ajouter un compte") + avatarBtn() });
+  let h = titlebar(isSimple() ? "Épargne" : "Patrimoine", { acts: plusBtn("addAccount", "Ajouter un compte") + avatarBtn() });
   const hist = Object.entries(S.history || {}).sort();
   const prev = hist.length > 1 ? hist[hist.length - 2][1].net : null;
   h += `<div class="sum" style="margin-bottom:8px"><div class="lbl">Mes économies</div><div class="big">${eur0(nw.net)}</div>
@@ -443,6 +443,17 @@ function screenPatrimoine() {
 function pageSettings() {
   let h = titlebar("Réglages", { back: "Retour" });
   h += section("Profil", `<div class="row"><div class="main">Profil</div><div class="v muted">${esc(me().name)}</div></div>`);
+  h += section("Mode", `<label class="row"><div class="main"><div class="t">Mode complet</div><div class="s">Relevés, opérations, stats, compte joint</div></div><span class="switch"><input type="checkbox" data-a="setMode" ${isSimple() ? "" : "checked"}><i></i></span></label>
+    ${isSimple() ? `<button class="row" data-a="redoSetup"><div class="main">Refaire le départ</div><div class="v muted">salaire et charges</div>${chev}</button>` : ""}`,
+  { foot: isSimple() ? "Le mode simple : ton salaire, tes charges fixes, tes primes et ta CAF chaque mois, et ton épargne. Tes anciens relevés sont gardés." : "" });
+  if (isSimple()) {
+    if (S.features.invest) h += section("Cours de bourse", `<div class="field"><label for="pk2">Clé Twelve Data</label><input id="pk2" placeholder="à coller ici" value="${esc(S.priceApi.key)}" data-in="priceKey" autocomplete="off" autocapitalize="off"></div>`,
+      { foot: "Gratuite sur twelvedata.com. Seul le symbole de l’action est envoyé pour connaître son cours." });
+    h += section("Sauvegarde", `<button class="row" data-a="export"><div class="main">Exporter une sauvegarde</div>${chev}</button>
+      <button class="row" data-a="restore"><div class="main">Restaurer une sauvegarde</div>${chev}</button>`);
+    h += section("", `<button class="row" data-a="wipe"><div class="main bad">Tout effacer</div></button>`);
+    return h + `<p class="foot" style="text-align:center;margin-bottom:24px">${APP_NAME} · version ${VERSION}</p>`;
+  }
   h += section("Banque principale", `<button class="row" data-a="askBank"><div class="main">Banque</div><div class="v muted">${esc(S.mainBank || "à choisir")}</div>${chev}</button>`);
   h += section("Paie", `<div class="field"><label for="pm">Calcul</label><select id="pm" data-in="payModeSel">
       ${[["fixe", "Date fixe"], ["auto", "Repérée dans le relevé"], ["mois", "Du 1er au 31"]].map(([k, l]) => `<option value="${k}" ${S.pay.mode === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
@@ -525,10 +536,11 @@ function pageReimb() {
 }
 
 // ------------------------------------------------------------------ rendu
-const SCREENS = { home: screenHome, ops: screenOps, stats: screenStats, joint: screenJoint, patrimoine: screenPatrimoine };
+const SCREENS = { home: screenHome, ops: screenOps, stats: screenStats, joint: screenJoint, patrimoine: screenPatrimoine, smois: screenSMois, charges: screenCharges };
 const PAGES = { settings: pageSettings, cats: pageCats, goals: pageGoals, primes: pagePrimes, bilans: pageBilans, reimb: pageReimb };
-const TABS = { home: ["Résumé", "home"], ops: ["Opérations", "list", "Opés"], stats: ["Stats", "pie"], joint: ["Joint", "cart"], patrimoine: ["Patrimoine", "bank", "Avoirs"] };
-const tabs = () => ["home", "ops", "stats", "joint", ...(S.features.patrimoine ? ["patrimoine"] : [])];
+const TABS = { smois: ["Mon mois", "home"], charges: ["Charges", "doc"], home: ["Résumé", "home"], ops: ["Opérations", "list", "Opés"], stats: ["Stats", "pie"], joint: ["Joint", "cart"], patrimoine: ["Patrimoine", "bank", "Avoirs"] };
+const tabLabel = (k) => (isSimple() && k === "patrimoine" ? ["Épargne", "coins", "Épargne"] : TABS[k]);
+const tabs = () => (isSimple() ? ["smois", "charges", "patrimoine"] : ["home", "ops", "stats", "joint", ...(S.features.patrimoine ? ["patrimoine"] : [])]);
 
 function render() {
   document.body.classList.toggle("discret", !!S.privacy);
@@ -537,12 +549,18 @@ function render() {
     document.querySelector(".tabbar")?.remove();
     return;
   }
+  if (isSimple() && !M.simpleState(S).setup) {
+    app.innerHTML = screenSetup();
+    document.querySelector(".tabbar")?.remove();
+    return;
+  }
+  if (!tabs().includes(ui.tab)) ui.tab = tabs()[0];
   const y = lockY != null ? lockY : window.scrollY;
   app.innerHTML = ui.page ? PAGES[ui.page]() : SCREENS[ui.tab]();
   let tb = document.querySelector(".tabbar");
   if (!tb) { tb = document.createElement("nav"); tb.className = "tabbar"; tb.setAttribute("aria-label", "Onglets"); document.body.appendChild(tb); }
-  tb.innerHTML = `<div class="tabs"><span class="pill"></span>${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${!ui.page && ui.tab === k ? "on" : ""}" aria-current="${!ui.page && ui.tab === k ? "page" : "false"}">${icon(TABS[k][1], 24, 1.8)}<span class="lg">${TABS[k][0]}</span><span class="sm">${TABS[k][2] || TABS[k][0]}</span></button>`).join("")}</div>
-    <button class="fab" data-a="addExpense" aria-label="Ajouter une dépense">${icon("plus", 26, 2.4)}</button>`;
+  tb.innerHTML = `<div class="tabs"><span class="pill"></span>${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${!ui.page && ui.tab === k ? "on" : ""}" aria-current="${!ui.page && ui.tab === k ? "page" : "false"}">${icon(tabLabel(k)[1], 24, 1.8)}<span class="lg">${tabLabel(k)[0]}</span><span class="sm">${tabLabel(k)[2] || tabLabel(k)[0]}</span></button>`).join("")}</div>
+    ${isSimple() ? "" : `<button class="fab" data-a="addExpense" aria-label="Ajouter une dépense">${icon("plus", 26, 2.4)}</button>`}`;
   placePill(tb);
   if (lockY != null) { if (!ui.keepScroll) lockY = 0; } else window.scrollTo(0, ui.keepScroll ? y : 0);
   ui.keepScroll = false;
@@ -717,7 +735,7 @@ const A = {
   pickProfile: (d) => {
     S.profile = d.k; S.features = { ...PROFILES[d.k].features };
     if (d.k === "emerick") { S.pay = { mode: "fixe", day: 5, kw: "" }; S.reminderDay = 5; } else S.pay.mode = "auto";
-    ui.welcome = 2; Store.save(S, true); render();
+    ui.welcome = isSimple() ? null : 2; if (isSimple()) { ui.setup = 1; S.features.patrimoine = true; } Store.save(S, true); render();
   },
   payMode: (d) => { S.pay.mode = d.k; Store.save(S, true); render(); },
   finishWelcome: () => { ui.welcome = null; Store.save(S); render(); },
@@ -1495,6 +1513,148 @@ document.addEventListener("change", (e) => {
   if (e.target.dataset.in === "payModeSel") { S.pay.mode = e.target.value; Store.save(S); rerender(); }
 });
 
+// ------------------------------------------------------------------ MODE SIMPLE
+// Salaire fixe et charges fixes donnés une fois ; chaque mois : primes, CAF, extras. L'épargne reste.
+const isSimple = () => S.mode !== "complet";
+const SIMPLE_CHARGES = ["Loyer ou crédit immo", "Électricité et gaz", "Eau", "Internet et box", "Téléphone", "Assurances", "Mutuelle", "Transport ou essence", "Abonnements (Netflix, Spotify…)"];
+const curMonth = () => todayStr().slice(0, 7);
+const daysIn = (m) => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+const sm = (m) => { const sp = M.simpleState(S); return (sp.months[m] = sp.months[m] || {}); };
+
+function screenSetup() {
+  const sp = M.simpleState(S);
+  if ((ui.setup || 1) === 1) {
+    const g0 = S.tx.length ? Math.round(M.salaryInfo(S).amount || 0) : 0, guess = sp.salary || (g0 >= 800 ? g0 : 0);
+    return `<div class="welcome"><h1>Ton salaire</h1><p>Ton salaire net fixe, chaque mois, sans les primes.</p>
+      <div class="section">${amountField(guess ? String(guess).replace(".", ",") : "")}</div>
+      <p class="foot" style="text-align:center;margin:0 32px 20px">Les primes et la CAF changent : tu les ajouteras chaque mois.</p>
+      <div class="section"><button class="btn" data-a="setupSalary">Continuer</button></div></div>`;
+  }
+  // charges : celles déjà données, sinon repérées dans les relevés, puis les classiques
+  let rows = sp.charges.map((c) => ({ n: c.name, a: c.amount, per: c.per }));
+  if (!rows.length) {
+    const seen = new Set();
+    if (S.tx.length) for (const f of M.recurring(S)) if (!f.pos && f.rhythm === "chaque mois" && !["versjoint", "jeux", "epargne", "interne"].includes(f.c)) { rows.push({ n: f.name, a: f.amount }); seen.add(norm(f.name)); }
+    for (const n of SIMPLE_CHARGES) rows.push({ n, a: "" });
+  }
+  return `<div class="welcome"><h1>Tes charges fixes</h1><p>Ce qui part tous les mois. Laisse vide ce que tu n’as pas.</p>
+    <div class="section"><div class="group chlist">${rows.map(chRow).join("")}</div>
+    <button class="link" data-a="setupAddRow" style="margin:10px 4px;font-weight:600;min-height:44px">+ Ajouter une charge</button>
+    <p class="foot">${S.tx.length ? "Les premières viennent de tes relevés : corrige ou efface. " : ""}Une charge payée une fois par an ? Tu pourras la mettre « par an » dans l’onglet Charges.</p></div>
+    <div class="section"><button class="btn" data-a="setupDone">C’est bon</button><button class="link" data-a="setupBack" style="display:block;margin:14px auto;min-height:44px">Retour</button></div></div>`;
+}
+const chRow = (r) => `<div class="chrow"><input name="cn" value="${esc(r.n)}" placeholder="Nom" aria-label="Nom"><input name="ca" inputmode="decimal" value="${r.a === "" || r.a == null ? "" : String(r.a).replace(".", ",")}" placeholder="0" aria-label="Montant par mois"><span class="muted">€</span>${r.per === "an" ? `<input type="hidden" name="cp" value="an">` : `<input type="hidden" name="cp" value="">`}</div>`;
+A.setupSalary = () => { const v = parseAmount(document.querySelector('.welcome input[name="a"]').value); M.simpleState(S).salary = isNaN(v) ? 0 : Math.abs(v); ui.setup = 2; Store.save(S, true); render(); };
+A.setupBack = () => { ui.setup = 1; render(); };
+A.setupAddRow = () => { const g = document.querySelector(".chlist"); g.insertAdjacentHTML("beforeend", chRow({ n: "", a: "" })); g.lastElementChild.querySelector("input").focus(); };
+A.setupDone = () => {
+  const sp = M.simpleState(S);
+  sp.charges = [...document.querySelectorAll(".chrow")].map((r) => ({ id: uid(), name: r.querySelector('[name="cn"]').value.trim(), amount: Math.abs(num(r.querySelector('[name="ca"]').value)), per: r.querySelector('[name="cp"]').value || "mois" }))
+    .filter((c) => c.name && c.amount > 0);
+  sp.setup = true; ui.setup = null; ui.tab = "smois"; Store.save(S, true); render();
+  toast("C’est prêt");
+};
+
+function screenSMois() {
+  const m = ui.sMonth || curMonth(), r = M.simpleMonth(S, m), isCur = m === curMonth();
+  let h = titlebar("Mon mois", { acts: eyeBtn() + avatarBtn() });
+  h += `<div class="stepper"><button class="iconbtn" data-a="sMonth" data-k="-1" aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button>
+    <div class="ttl">${esc(monthLabel(m))}${isCur ? `<div class="s">ce mois-ci</div>` : ""}</div>
+    <button class="iconbtn" data-a="sMonth" data-k="1" aria-label="Mois suivant">${icon("chev", 18, 2.6)}</button></div>`;
+  const per = Math.max(0, r.left) / daysIn(m);
+  h += `<div class="sum"><div class="lbl">Il te reste pour vivre</div><div class="big ${r.left < 0 ? "bad" : ""}">${eur0(r.left)}</div>
+    <div class="per">soit <b class="num">${eur0(per * 7)} par semaine</b> · ${eur0(per)} par jour</div></div>`;
+  // barre : où part la paie
+  if (r.income > 0) {
+    const seg = [[r.charges, "#5E6AD2", "Charges"], [r.save, BLUE, "Épargne"], [r.expOther, ORANGE, "En plus"], [Math.max(0, r.left), GREEN, "Pour vivre"]].filter((x) => x[0] > 0);
+    const tot = Math.max(r.income, seg.reduce((s, x) => s + x[0], 0));
+    h += `<div class="hc"><div class="split">${seg.map(([v, c]) => `<i style="flex:${v / tot};background:${c}"></i>`).join("")}</div>
+      <div class="legend">${seg.map(([v, c, l]) => `<span><b style="color:${c}">●</b> ${l} ${eur0(v)}</span>`).join("")}</div></div>`;
+  }
+  if (isCur && (!r.primeSet || !r.cafSet)) h += banner(GREEN, "plus", `Ajoute ${!r.primeSet && !r.cafSet ? "ta prime et ta CAF" : !r.primeSet ? "ta prime" : "ta CAF"} de ${monthLabel(m).split(" ")[0].toLowerCase()}`, "Mets 0 s’il n’y en a pas ce mois-ci", `data-a="sVal" data-k="${!r.primeSet ? "prime" : "caf"}"`);
+  const row = (k, t, s, v, opt = "") => `<button class="row" data-a="sVal" data-k="${k}" ${opt}><div class="main"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div><div class="v ${v == null ? "warn" : ""}">${v == null ? "à indiquer" : eur(v)}</div>${chev}</button>`;
+  h += section("Rentrées", row("salary", "Salaire", r.salaryOverride ? "changé ce mois-ci" : "fixe", r.salary)
+    + row("prime", "Primes", "", r.primeSet ? r.prime : null) + row("caf", "CAF", "", r.cafSet ? r.caf : null)
+    + r.inc.map((x) => `<button class="row" data-a="sLine" data-k="inc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v pos">${eur(x.a)}</div>${chev}</button>`).join("")
+    + `<button class="row" data-a="sLine" data-k="inc"><div class="main" style="color:var(--accent)">Ajouter une rentrée</div></button>`,
+  { action: `<span class="muted num" style="font-size:15px">${eur0(r.income)}</span>` });
+  h += section("Sorties", `<button class="row" data-a="tab" data-k="charges"><div class="main"><div class="t">Charges fixes</div><div class="s">${plural(M.simpleState(S).charges.length, "charge")}</div></div><div class="v">${eur(r.charges)}</div>${chev}</button>`
+    + row("save", "Épargne", "ce que tu mets de côté", r.save)
+    + r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div><div class="s">en plus ce mois-ci</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join("")
+    + `<button class="row" data-a="sLine" data-k="exp"><div class="main" style="color:var(--accent)">Ajouter une dépense en plus</div></button>`,
+  { action: `<span class="muted num" style="font-size:15px">${eur0(r.charges + r.save + r.expOther)}</span>`, foot: "Garage, cadeau, vacances… ce qui sort une fois ce mois-ci, en plus des charges." });
+  return h;
+}
+A.sMonth = (d) => { ui.sMonth = shiftMonth(ui.sMonth || curMonth(), +d.k); rerender(); };
+A.sVal = (d) => {
+  const m = ui.sMonth || curMonth(), r = M.simpleMonth(S, m), sp = M.simpleState(S), k = d.k;
+  const T = { salary: "Salaire", prime: "Primes", caf: "CAF", save: "Épargne" }[k];
+  const cur = { salary: r.salary, prime: r.primeSet ? r.prime : "", caf: r.cafSet ? r.caf : "", save: r.save }[k];
+  const all = k === "salary" || k === "save";
+  const sh = openSheet(T + " · " + monthLabel(m).split(" ")[0].toLowerCase(), amountField(cur === "" ? "" : String(cur).replace(".", ","))
+    + (all ? section("", `<label class="row"><div class="main"><div class="t">Tous les mois</div><div class="s">${k === "salary" ? "Ton salaire fixe change" : "Le même montant chaque mois"}</div></div><span class="switch"><input type="checkbox" name="all" ${k === "save" || !r.salaryOverride ? "checked" : ""}><i></i></span></label>`) : "")
+    + (k === "prime" || k === "caf" ? `<p class="foot" style="margin:0 20px">Mets 0 s’il n’y en a pas ce mois-ci.</p>` : ""), {
+    done: () => {
+      const v = Math.abs(num(sheetVal("a", sh))), o = sm(m);
+      const allOn = sh.querySelector('[name="all"]')?.checked;
+      if (all && allOn) { sp[k] = v; delete o[k]; } else o[k] = v;
+      commit("Enregistré");
+    },
+  });
+};
+A.sLine = (d) => {
+  const m = ui.sMonth || curMonth(), o = sm(m), list = (o[d.k] = o[d.k] || []);
+  const x = d.id ? list.find((y) => y.id === d.id) : null;
+  const sh = openSheet(d.k === "inc" ? "Rentrée en plus" : "Dépense en plus", amountField(x ? String(x.a).replace(".", ",") : "")
+    + section("", `<div class="field"><label>Pour</label><input name="l" value="${esc(x ? x.l : "")}" placeholder="${d.k === "inc" ? "Ex. Remboursement" : "Ex. Garage"}"></div>`)
+    + (x ? `<div class="section"><button class="btn danger" data-a="sLineDel" data-k="${d.k}" data-id="${x.id}">Supprimer</button></div>` : ""), {
+    doneLabel: x ? "OK" : "Ajouter",
+    done: () => {
+      const a = Math.abs(num(sheetVal("a", sh)));
+      if (!a) { toast("Indique un montant"); return false; }
+      const l = sheetVal("l", sh) || (d.k === "inc" ? "Rentrée" : "Dépense");
+      if (x) Object.assign(x, { a, l }); else list.push({ id: uid(), a, l });
+      commit(x ? "Modifié" : "Ajouté");
+    },
+  });
+};
+A.sLineDel = (d) => { const o = sm(ui.sMonth || curMonth()); o[d.k] = (o[d.k] || []).filter((y) => y.id !== d.id); closeAll(); commit("Supprimé"); };
+
+function screenCharges() {
+  const sp = M.simpleState(S), tot = M.chargesTotal(S);
+  let h = titlebar("Charges fixes", { acts: plusBtn("charge", "Ajouter une charge") + avatarBtn() });
+  h += `<div class="sum"><div class="lbl">Chaque mois</div><div class="big">${eur0(tot)}</div><div class="per">${sp.salary ? `${Math.round((tot / sp.salary) * 100)} % de ton salaire fixe` : ""}</div></div>`;
+  const list = [...sp.charges].sort((a, b) => M.chargeMonthly(b) - M.chargeMonthly(a));
+  h += list.length ? section("", list.map((c) => `<button class="row" data-a="charge" data-id="${c.id}"><div class="main"><div class="t">${esc(c.name)}</div>${c.per === "an" ? `<div class="s">${eur(c.amount)} par an</div>` : ""}</div><div class="v">${eur(M.chargeMonthly(c))}</div>${chev}</button>`).join("")
+    + `<button class="row" data-a="charge"><div class="main" style="color:var(--accent)">Ajouter une charge</div></button>`,
+  { foot: "Loyer, crédit, box, assurances… Une charge payée une fois par an compte pour 1/12 chaque mois." })
+    : `<div class="section"><button class="btn" data-a="charge">Ajouter une charge</button></div>`;
+  return h;
+}
+A.charge = (d) => {
+  const sp = M.simpleState(S), c = d.id ? sp.charges.find((x) => x.id === d.id) : null;
+  const sh = openSheet(c ? c.name : "Nouvelle charge", amountField(c ? String(c.amount).replace(".", ",") : "")
+    + section("", `<div class="field"><label>Nom</label><input name="l" value="${esc(c ? c.name : "")}" placeholder="Ex. Loyer"></div>
+      <label class="row"><div class="main"><div class="t">Payée une fois par an</div><div class="s">Taxe foncière, assurance annuelle…</div></div><span class="switch"><input type="checkbox" name="an" ${c && c.per === "an" ? "checked" : ""}><i></i></span></label>`)
+    + (c ? `<div class="section"><button class="btn danger" data-a="chargeDel" data-id="${c.id}">Supprimer</button></div>` : ""), {
+    doneLabel: c ? "OK" : "Ajouter",
+    done: () => {
+      const amount = Math.abs(num(sheetVal("a", sh))), name = sheetVal("l", sh);
+      if (!amount || !name) { toast(!name ? "Donne un nom" : "Indique un montant"); return false; }
+      const per = sh.querySelector('[name="an"]').checked ? "an" : "mois";
+      if (c) Object.assign(c, { amount, name, per }); else sp.charges.push({ id: uid(), name, amount, per });
+      commit(c ? "Modifié" : "Ajoutée");
+    },
+  });
+};
+A.chargeDel = (d) => { const sp = M.simpleState(S); sp.charges = sp.charges.filter((x) => x.id !== d.id); closeAll(); commit("Supprimée"); };
+A.setMode = () => {
+  S.mode = isSimple() ? "complet" : "simple";
+  ui.page = null; ui.tab = isSimple() ? "smois" : "home"; Store.save(S, true); render();
+  toast(isSimple() ? "Mode simple" : "Mode complet");
+};
+A.redoSetup = () => { M.simpleState(S).setup = false; ui.setup = 1; ui.page = null; render(); };
+
 // ------------------------------------------------------------------ erreurs inattendues
 function showError(err) {
   const msg = (err && (err.message || err.reason?.message || err.reason)) || String(err);
@@ -1606,6 +1766,7 @@ function migrate(s) {
     for (const t of s.tx || []) if (!t.m && t.c === "exceptionnel" && t.a > -100) t.c = M.categorize(s, t.l, t.a);
     s.mig031 = 1;
   }
+  if (!s.mode) s.mode = "simple"; // 0.34 : l'app passe en mode simple (le mode complet reste dans Réglages)
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
   return s;
 }

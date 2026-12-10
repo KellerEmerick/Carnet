@@ -646,3 +646,31 @@ export function classifyGroup(state, g, c) {
   addRule(state, suggestKeyword(g.l), c);
   for (const t of state.tx) if (g.ids.includes(t.id)) t.c = c;
 }
+
+// ================================================================ mode simple
+// Salaire fixe + charges fixes (données une fois) ; primes, CAF et extras saisis chaque mois.
+export function simpleState(state) {
+  state.simple = state.simple || { setup: false, salary: 0, save: 0, charges: [], months: {} };
+  state.simple.months = state.simple.months || {};
+  state.simple.charges = state.simple.charges || [];
+  return state.simple;
+}
+/** Une charge « par an » compte pour 1/12 chaque mois. */
+export const chargeMonthly = (c) => r2(c.per === "an" ? (Number(c.amount) || 0) / 12 : Number(c.amount) || 0);
+export function chargesTotal(state) {
+  return r2(simpleState(state).charges.reduce((s, c) => s + chargeMonthly(c), 0));
+}
+export function simpleMonth(state, m) {
+  const sp = simpleState(state), d = sp.months[m] || {};
+  const salary = d.salary != null ? Number(d.salary) : Number(sp.salary) || 0;
+  const prime = Number(d.prime) || 0, caf = Number(d.caf) || 0;
+  const inc = d.inc || [], exp = d.exp || [];
+  const incOther = r2(inc.reduce((s, x) => s + (Number(x.a) || 0), 0));
+  const expOther = r2(exp.reduce((s, x) => s + (Number(x.a) || 0), 0));
+  const save = d.save != null ? Number(d.save) : Number(sp.save) || 0;
+  const charges = d.charges != null ? Number(d.charges) : chargesTotal(state);
+  const income = r2(salary + prime + caf + incOther);
+  const left = r2(income - charges - save - expOther);
+  return { m, salary, prime, caf, inc, exp, incOther, expOther, save, charges, income, left,
+    primeSet: d.prime != null, cafSet: d.caf != null, salaryOverride: d.salary != null };
+}

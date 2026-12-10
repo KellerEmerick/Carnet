@@ -298,3 +298,15 @@ test("notaire = exceptionnel, hors dépenses de vie", () => {
   assert.equal(t.out, 50); assert.equal(t.exc, 3400);
   assert.equal(M.trends(s, "2026-12-08", 1).past.length, 1);
 });
+
+test("mode simple : salaire + primes + CAF − charges − épargne", () => {
+  const s = emptyState();
+  const sp = M.simpleState(s);
+  sp.salary = 2000; sp.save = 200;
+  sp.charges = [{ id: "a", name: "Loyer", amount: 700 }, { id: "b", name: "Taxe foncière", amount: 600, per: "an" }];
+  assert.equal(M.chargesTotal(s), 750);
+  sp.months["2026-12"] = { prime: 300, caf: 120, exp: [{ id: "x", l: "Garage", a: 150 }] };
+  const r = M.simpleMonth(s, "2026-12");
+  assert.equal(r.income, 2420); assert.equal(r.left, 2420 - 750 - 200 - 150);
+  assert.equal(M.simpleMonth(s, "2027-01").left, 2000 - 750 - 200);
+});
