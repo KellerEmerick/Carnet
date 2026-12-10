@@ -1,0 +1,169 @@
+// Comprendre un relevé : trouver l'en-tête, les colonnes, les opérations, le compte et le solde.
+import { norm } from "./util.js";
+import { parseAmount, parseDate } from "./parse.js";
+
+const HEAD_KW = /date|libell|montant|d[ée]bit|cr[ée]dit|op[ée]ration|description|valeur|somme|intitul|d[ée]tail|commer[cç]ant|amount|completed|started|product|produit/i;
+const BAL_RE = /^(SITUATION AU|SOLDE|ANCIEN SOLDE|NOUVEAU SOLDE|SOLDE INITIAL|SOLDE CREDITEUR|SOLDE DEBITEUR|SOLDE EN FIN|REPORT|A REPORTER|TOTAL DES OPERATIONS|TOTAL DES MOUVEMENTS|SOUS-?TOTAL|TOTAL)\b/;
+const END_BAL_RE = /SOLDE (EN FIN|FINAL|CREDITEUR|DEBITEUR|AU)|NOUVEAU SOLDE|SITUATION AU/;
+
+// Catégories écrites par certaines banques (Caisse d'Épargne…) → nos catégories
+const CAT_GUESS = {
+  courses: ["HYPER/SUPERMARCHE", "HYPER SUPERMARCHE", "SUPERMARCHE", "ALIMENTATION", "COURSES", "GROCERIES"],
+  sorties: ["BAR", "RESTAURANT", "RESTAURATION RAPIDE", "RESTAURANTS", "SORTIES", "RESTAURANTS ET SORTIES", "LOISIRS", "RESTAURANTS"],
+  transport: ["CARBURANT", "PEAGE ET STATIONNEMENT", "TRANSPORTS", "TRANSPORT", "ENTRETIEN DE VEHICULE", "TRANSPORTS EN COMMUN", "TRAIN", "AVION"],
+  logement: ["LOYERS ET TRAITES", "LOYER", "HABITATION", "LOGEMENT"],
+  energie: ["ENERGIE EAU, GAZ, ELECTRICITE, FIOUL", "ENERGIE", "EAU", "ELECTRICITE", "GAZ"],
+  abonnements: ["INTERNET ET TELEPHONIE", "TELEPHONIE", "INTERNET", "ABONNEMENTS"],
+  sante: ["PHARMACIE", "MUTUELLE", "SANTE", "MEDECIN"],
+  sport: ["SPORT", "SPORT, GYM ET EQUIPEMENT"],
+  shopping: ["VETEMENTS ET CHAUSSURES", "SHOPPING", "HIGH-TECH/ELECTROMENAGER", "AMEUBLEMENT ET APPAREIL"],
+  assurances: ["ASSURANCES", "ASSURANCE"],
+  impots: ["IMPOTS ET TAXES", "IMPOTS", "TAXES"],
+  retraits: ["RETRAIT D'ESPECES", "RETRAITS", "RETRAIT", "CASH"],
+  epargne: ["LIVRETS", "EPARGNE", "PLACEMENT FINANCIER"],
+  revenus: ["SALAIRES", "SALAIRE", "REVENUS", "AIDES ET ALLOCATIONS"],
+  interne: ["VIREMENT INTERNE", "VIREMENTS INTERNES"],
+};
+const GUESS = Object.fromEntries(Object.entries(CAT_GUESS).flatMap(([c, ks]) => ks.map((k) => [k, c])));
+export const bankCategory = (src) => GUESS[norm(src)] || "";
+
+/** Trouve la ligne d'en-tête : celle qui contient le plus de mots attendus (au moins 2). */
+function findHeader(rows) {
+  let best = -1, score = 1;
+  rows.slice(0, 40).forEach((r, i) => {
+    const s = r.filter((c) => typeof c === "string" && c.length < 60 && HEAD_KW.test(c)).length;
+    if (s > score) { score = s; best = i; }
+  });
+  return best;
+}
+
+function mapColumns(heads) {
+  const find = (rx, not) => heads.findIndex((h) => rx.test(h) && !(not && not.test(h)));
+  let d = find(/date.*comptab/i);
+  if (d < 0) d = find(/completed|date de fin/i);
+  if (d < 0) d = find(/date.*(op[ée]r|transac)/i);
+  if (d < 0) d = find(/date/i, /valeur|start|d[ée]but/i);
+  if (d < 0) d = find(/date/i);
+  const l1 = find(/libell|description|intitul|motif|nature|commer[cç]ant|enseigne|op[ée]ration/i, /date|compl|montant|type|num[ée]ro/i);
+  let l2 = find(/compl[ée]ment|libell.*2|informations/i);
+  if (l2 === l1) l2 = -1;
+  const a = find(/montant|somme|amount/i);
+  const deb = find(/d[ée]bit/i, /date/i), cre = find(/cr[ée]dit/i, /date/i);
+  const fee = find(/^(fee|frais)$/i);
+  const state = find(/^(state|[ée]tat)$/i);
+  const product = find(/^(product|produit)$/i);
+  const bal = find(/^(balance|solde)$/i);
+  const sub = find(/sous.?cat/i), par = find(/^\s*cat[ée]gorie/i, /sous/i);
+  const cat = sub >= 0 && par >= 0 ? sub : par;
+  const mode = deb >= 0 && cre >= 0 && a < 0 ? "split" : a >= 0 ? "single" : deb >= 0 ? "split" : "single";
+  return { d, l1, l2, a, deb, cre, fee, state, product, bal, cat, catParent: sub >= 0 ? par : -1, mode };
+}
+
+/** Relevé sans en-tête (LCL…) : on devine les colonnes d'après le contenu. */
+function guessColumns(rows) {
+  const width = Math.max(...rows.map((r) => r.length));
+  const sample = rows.slice(0, 60);
+  const score = (i, f) => sample.filter((r) => f(r[i])).length;
+  let d = -1, best = 0;
+  for (let i = 0; i < width; i++) { const s = score(i, (v) => parseDate(v)); if (s > best) { best = s; d = i; } }
+  let a = -1; best = 0;
+  for (let i = 0; i < width; i++) {
+    if (i === d) continue;
+    const s = score(i, (v) => v !== "" && !isNaN(parseAmount(v)) && !parseDate(v));
+    if (s > best) { best = s; a = i; }
+  }
+  let l1 = -1; best = 0;
+  for (let i = 0; i < width; i++) {
+    if (i === d || i === a) continue;
+    const len = sample.reduce((n, r) => n + (typeof r[i] === "string" && isNaN(parseAmount(r[i])) ? r[i].length : 0), 0);
+    if (len > best) { best = len; l1 = i; }
+  }
+  return { d, l1, l2: -1, a, deb: -1, cre: -1, fee: -1, state: -1, product: -1, bal: -1, cat: -1, catParent: -1, mode: "single" };
+}
+
+function detectBank(heads, text) {
+  const h = norm(heads.join("|"));
+  if (/COMPLETED DATE|DATE DE FIN/.test(h) && /PRODUCT|PRODUIT/.test(h)) return "Revolut";
+  if (/LIBELLE SIMPLIFIE/.test(h)) return "Caisse d’Épargne";
+  if (/DEBIT EUROS|CREDIT EUROS/.test(h)) return "Crédit Agricole";
+  if (/CAISSE D.?EPARGNE/.test(text)) return "Caisse d’Épargne";
+  if (/CREDIT AGRICOLE/.test(text)) return "Crédit Agricole";
+  if (/\bLCL\b|CREDIT LYONNAIS/.test(text)) return "LCL";
+  if (/REVOLUT/.test(text)) return "Revolut";
+  return "";
+}
+
+/** Identifiant du compte trouvé dans le fichier (IBAN, n° de compte) ou dans son nom. */
+function detectIdent(topText, fileName) {
+  const t = topText.replace(/\s+/g, "");
+  const iban = t.match(/FR\d{2}[0-9A-Z]{23}/);
+  if (iban) return iban[0].slice(-11, -2);   // le n° de compte dans l'IBAN
+  const acc = (topText + " " + fileName).match(/\b(\d{11})\b/) || (topText + " " + fileName).match(/\b(\d{8,12})\b/);
+  return acc ? acc[1] : "";
+}
+
+/**
+ * Analyse un relevé déjà lu (readBankFile). Renvoie :
+ * { bank, ident, name, type, tx:[{d,l,a,bankCat}], balance:{date,bal}|null, skipped }
+ */
+export function analyse(sheets, fileName = "") {
+  const results = [];
+  for (const sh of sheets) {
+    const r = analyseSheet(sh.rows, fileName, sh.name);
+    if (r && r.tx.length) results.push(r);
+  }
+  if (!results.length) throw new Error("Je n’ai trouvé aucune opération dans « " + fileName + " ».");
+  return results;
+}
+
+function analyseSheet(rows, fileName, sheetName) {
+  if (!rows.length) return null;
+  const h = findHeader(rows);
+  const heads = h >= 0 ? rows[h].map((c) => String(c ?? "")) : [];
+  const mp = h >= 0 ? mapColumns(heads) : guessColumns(rows);
+  if (mp.d < 0 || mp.l1 < 0 || (mp.mode === "single" && mp.a < 0)) return null;
+  const top = rows.slice(0, Math.max(h, 0) + 1).map((r) => r.join(" ")).join(" ");
+  const bank = detectBank(heads, norm(top + " " + fileName));
+  const tx = [];
+  let skipped = 0, balance = null;
+  for (const r of rows.slice(h + 1)) {
+    const label = [r[mp.l1], mp.l2 >= 0 ? r[mp.l2] : ""].map((x) => String(x ?? "").trim()).filter(Boolean).join(" · ")
+      .replace(/\s+/g, " ");
+    const d = parseDate(r[mp.d]);
+    let a;
+    if (mp.mode === "split") {
+      const de = parseAmount(r[mp.deb]), cr = parseAmount(r[mp.cre]);
+      a = (isNaN(cr) ? 0 : Math.abs(cr)) - (isNaN(de) ? 0 : Math.abs(de));
+      if (isNaN(de) && isNaN(cr)) a = NaN;
+    } else a = parseAmount(r[mp.a]);
+    // Lignes de solde : on garde le solde de fin pour caler le compte
+    const nl = norm(label || r.join(" "));
+    if (BAL_RE.test(nl) || (!d && /SOLDE/.test(norm(r.join(" "))))) {
+      const nums = r.map(parseAmount).filter((x) => !isNaN(x));
+      const dd = r.map(parseDate).find(Boolean) || (norm(r.join(" ")).match(/(\d{2}\/\d{2}\/\d{4})/) || [])[1];
+      if (nums.length && END_BAL_RE.test(norm(r.join(" ")))) balance = { date: typeof dd === "string" && dd.includes("/") ? parseDate(dd) : dd || null, bal: nums[nums.length - 1] };
+      continue;
+    }
+    if (!d || isNaN(a) || !label) { skipped++; continue; }
+    if (mp.state >= 0 && r[mp.state] && !/COMPLETED|TERMIN|EFFECTU/.test(norm(r[mp.state]))) { skipped++; continue; }
+    if (mp.product >= 0 && /SAVINGS|EPARGNE|COFFRE|POCKET/.test(norm(r[mp.product]))) { skipped++; continue; }
+    if (mp.fee >= 0) { const f = parseAmount(r[mp.fee]); if (!isNaN(f) && f) a -= Math.abs(f); }
+    if (Math.abs(a) < 0.005) { skipped++; continue; }
+    const bankCat = mp.cat >= 0 ? String(r[mp.cat] ?? "") : "";
+    tx.push({ d, l: label, a: Math.round(a * 100) / 100, bankCat });
+  }
+  if (!balance && mp.bal >= 0) balance = latestBalance(rows, h, mp);
+  if (balance && !balance.date && tx.length) balance.date = tx.reduce((m, t) => (t.d > m ? t.d : m), "");
+  const ident = detectIdent(top, fileName);
+  const isSav = /^(LIVRET|LEP|LDDS|PEL|CEL|ASSURANCE VIE|PEA|EPARGNE)\b/.test(norm(sheetName)) || /LIVRET|LDDS|\bLEP\b/.test(norm(top));
+  return { bank, ident, type: isSav ? "livret" : "courant", tx, balance, skipped, sheet: sheetName };
+}
+
+function latestBalance(rows, h, mp) {
+  let best = null;
+  for (const r of rows.slice(h + 1)) {
+    const d = parseDate(r[mp.d]), b = parseAmount(r[mp.bal]);
+    if (d && !isNaN(b) && (!best || d >= best.date)) best = { date: d, bal: b };
+  }
+  return best;
+}

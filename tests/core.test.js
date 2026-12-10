@@ -1,0 +1,138 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { readBankFile, parseAmount, parseDate } from "../js/parse.js";
+import { analyse } from "../js/importer.js";
+import { emptyState } from "../js/defaults.js";
+import * as M from "../js/model.js";
+
+const fx = (n) => readFileSync(new URL("./fixtures/" + n, import.meta.url));
+const load = async (n) => analyse(await readBankFile(fx(n), n), n);
+
+test("montants et dates", () => {
+  assert.equal(parseAmount("-1 234,56 €"), -1234.56);
+  assert.equal(parseAmount("1,234.56"), 1234.56);
+  assert.equal(parseAmount("(12,00)"), -12);
+  assert.equal(parseDate("28/11/2026"), "2026-11-28");
+  assert.equal(parseDate("2026-11-03 14:22:10"), "2026-11-03");
+  assert.equal(parseDate("31/02/2026"), null);
+  assert.equal(parseDate({ serial: 46000 }), "2025-12-09");
+});
+
+test("Caisse d'Épargne : opérations, banque, compte, solde", async () => {
+  const [r] = await load("caisse-epargne.csv");
+  assert.equal(r.bank, "Caisse d’Épargne");
+  assert.equal(r.ident, "04123456789");
+  assert.ok(r.tx.length > 40);
+  assert.ok(r.tx.some((t) => t.l.includes("SALAIRE") && t.a === 2150));
+  assert.ok(r.tx.every((t) => t.a !== 0));
+  assert.deepEqual(r.balance, { date: "2026-12-08", bal: 1234.56 });
+});
+
+test("Revolut : frais, opérations en attente et coffres ignorés, solde", async () => {
+  const [r] = await load("revolut.csv");
+  assert.equal(r.bank, "Revolut");
+  assert.ok(!r.tx.some((t) => t.l === "Pending shop"));
+  assert.ok(!r.tx.some((t) => t.l === "Vers coffre"));
+  assert.ok(r.balance && r.balance.date <= "2026-12-08");
+});
+
+test("LCL sans en-tête et Crédit Agricole xlsx", async () => {
+  const [l] = await load("lcl.csv");
+  assert.equal(l.tx.length, 3);
+  assert.equal(l.tx[1].a, -780);
+  const [c] = await load("credit-agricole.xlsx");
+  assert.equal(c.bank, "Crédit Agricole");
+  assert.equal(c.ident, "98765432101");
+  assert.deepEqual(c.tx.map((t) => [t.d, t.a]), [["2026-11-04", -45.2], ["2026-11-28", 1800]]);
+});
+
+async function setup() {
+  const s = emptyState();
+  const [ce] = await load("caisse-epargne.csv");
+  const [rv] = await load("revolut.csv");
+  const a = M.createAccount(s, { name: "Caisse d’Épargne", bank: ce.bank, ident: ce.ident });
+  const b = M.createAccount(s, { name: "Revolut", bank: rv.bank });
+  M.importTx(s, a, ce); M.importTx(s, b, rv); M.linkInternal(s);
+  return { s, a, b, ce, rv };
+}
+
+test("import : doublons, classement, virements internes", async () => {
+  const { s, a, ce } = await setup();
+  const n = s.tx.length;
+  const again = M.importTx(s, a, ce);
+  assert.equal(again.added, 0);
+  assert.equal(s.tx.length, n);
+  assert.equal(M.matchAccount(s, ce), a);
+  const loyer = s.tx.find((t) => t.l.includes("FONCIA"));
+  assert.equal(loyer.c, "logement");
+  const vir = s.tx.filter((t) => t.c === "interne");
+  assert.ok(vir.length >= 10, "virements CE → Revolut reconnus : " + vir.length);
+});
+
+test("paie à date fixe, périodes et prévisionnel", async () => {
+  const { s } = await setup();
+  s.pay = { mode: "fixe", day: 28 };
+  const p = M.currentPeriod(s, "2026-12-08");
+  assert.equal(p.start, "2026-11-27"); // le 28/11/2026 est un samedi : paie le vendredi 27
+  assert.equal(p.next, "2026-12-28");
+  const f = M.forecast(s, "2026-12-08");
+  assert.ok(f.fixed.some((x) => x.label.includes("NETFLIX") && x.d === "2026-12-12"));
+  assert.ok(!f.fixed.some((x) => x.label.includes("LOYER")), "loyer du 5 déjà passé");
+  s.planned.push({ id: "p1", d: "2026-12-18", l: "Garage", a: -350 });
+  const g = M.forecast(s, "2026-12-08");
+  assert.equal(Math.round((f.left - g.left) * 100) / 100, 350);
+});
+
+test("paie repérée automatiquement", async () => {
+  const { s } = await setup();
+  const sal = M.salaryInfo(s);
+  assert.match(sal.kw, /SALAIRE/);
+  const p = M.currentPeriod(s, "2026-12-08");
+  assert.equal(p.start, "2026-11-27");
+});
+
+test("charges fixes repérées", async () => {
+  const { s } = await setup();
+  const r = M.recurring(s, "2026-12-08");
+  const names = r.map((x) => x.label);
+  assert.ok(names.some((l) => l.includes("FONCIA")));
+  assert.ok(names.some((l) => l.includes("NETFLIX")));
+  assert.ok(!names.some((l) => l.includes("CARREFOUR")));
+});
+
+test("dépense Apple Pay remplacée par la vraie opération, et règle apprise", async () => {
+  const s = emptyState();
+  const a = M.createAccount(s, { name: "CE" });
+  M.addManual(s, { d: "2026-12-06", l: "Chez Toto", a: 23.4, c: "sorties", src: "applepay" });
+  s.planned.push({ id: "p", d: "2026-12-10", l: "Courses", a: -60 });
+  const r = M.importTx(s, a, { tx: [{ d: "2026-12-07", l: "CB CHEZ TOTO 06/12", a: -23.4 }, { d: "2026-12-09", l: "CB LIDL", a: -61.5 }] });
+  assert.equal(r.replaced, 1);
+  assert.equal(r.plannedDone, 1);
+  assert.equal(s.tx.length, 2);
+  assert.equal(s.tx.find((t) => t.l.includes("TOTO")).c, "sorties");
+  assert.equal(M.categorize(s, "CB CHEZ TOTO 03/01", -10), "sorties");
+});
+
+test("crédit immo : capital restant dû", () => {
+  const ls = M.loanStatus({ amount: 200000, rate: 3.5, months: 300, start: "2024-01-05" }, "2026-12-08");
+  assert.equal(ls.payment, 1001.25);
+  assert.equal(ls.paid, 36);
+  assert.ok(ls.crd > 183000 && ls.crd < 186000);
+});
+
+test("compte joint du mois", () => {
+  const s = emptyState();
+  const j = M.createAccount(s, { name: "Joint", type: "joint" });
+  M.importTx(s, j, { tx: [{ d: "2026-12-01", l: "VIR EMERICK", a: 75 }, { d: "2026-12-01", l: "VIR ANAIS", a: 75 }, { d: "2026-12-04", l: "CB LIDL", a: -42.1 }] });
+  const m = M.jointMonth(s, "2026-12");
+  assert.equal(m.inn, 150); assert.equal(m.spent, 42.1); assert.equal(m.left, 107.9);
+});
+
+test("dépense saisie après le solde, le même jour, est déduite", () => {
+  const s = emptyState();
+  const a = M.createAccount(s, { name: "LCL" });
+  a.anchor = { date: "2026-12-10", bal: 850, at: Date.now() - 1000 };
+  M.addManual(s, { d: "2026-12-10", l: "Pharmacie", a: 12.5 });
+  assert.equal(M.balanceAt(s, a, "2026-12-10"), 837.5);
+});

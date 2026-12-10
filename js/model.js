@@ -1,0 +1,397 @@
+// Tous les calculs : classement, import, paie, périodes, charges fixes, prévisionnel, budget, joint, patrimoine.
+// Logique reprise de Carnet (mes_comptes.py) et adaptée au multi-comptes.
+import {
+  norm, uid, kwRe, todayStr, addDays, daysBetween, shiftMonth, dayInMonth, monthLabel, longDate,
+  median, merchantKey, suggestKeyword, MONTHS_S,
+} from "./util.js";
+import { SAVE_REAL } from "./defaults.js";
+import { bankCategory } from "./importer.js";
+
+const r2 = (x) => Math.round(x * 100) / 100;
+
+// ---------------------------------------------------------------- classement
+const ruleCache = new WeakMap();
+function compiled(state) {
+  let c = ruleCache.get(state.rules);
+  if (!c) { c = state.rules.map((r) => [kwRe(r.kw), r.cat]); ruleCache.set(state.rules, c); }
+  return c;
+}
+export function categorize(state, label, amount, bankCat = "") {
+  const L = norm(label), ids = new Set(state.categories.map((c) => c.id));
+  for (const [rx, c] of compiled(state)) if (ids.has(c) && rx.test(L)) return c;
+  const g = bankCat && bankCategory(bankCat);
+  if (g && ids.has(g)) return g;
+  return amount > 0 ? "revenus" : "autre";
+}
+export function cat(state, id) {
+  return state.categories.find((c) => c.id === id) || { id, name: "Non classé", color: "#8E8E93", budget: 0 };
+}
+
+/** Règle « ce commerçant va toujours dans cette catégorie », appliquée aux opérations déjà là. */
+export function addRule(state, kw, c) {
+  kw = norm(kw);
+  if (!kw) return 0;
+  state.rules = [{ kw, cat: c }, ...state.rules.filter((r) => r.kw !== kw)];
+  const rx = kwRe(kw);
+  let n = 0;
+  for (const t of state.tx) if (rx.test(norm(t.l)) && t.c !== c && !t.m) { t.c = c; n++; }
+  return n;
+}
+export function setCategory(state, t, c) { t.c = c; t.m = 1; }
+
+// ---------------------------------------------------------------- comptes et soldes
+export const accountsOf = (state, ...types) => state.accounts.filter((a) => types.includes(a.type) && !a.closed);
+export const personalIds = (state) => new Set(accountsOf(state, "courant").map((a) => a.id));
+export const txOf = (state, accId) => state.tx.filter((t) => t.acc === accId);
+
+/** Solde d'un compte à la fin d'une date, à partir du dernier solde connu (relevé ou saisi). */
+export function balanceAt(state, acc, date = todayStr()) {
+  if (acc.type === "invest") return investValue(state, acc);
+  if (acc.type === "credit" && acc.loan) { const ls = loanStatus(acc.loan, date); if (ls) return ls.crd; }
+  if (!acc.anchor) return null;
+  let b = acc.anchor.bal;
+  for (const t of state.tx) {
+    if (t.acc !== acc.id) continue;
+    // Saisie à la main / Apple Pay faite après avoir indiqué le solde : comptée même si elle est datée du même jour
+    const after = t.d > acc.anchor.date || (t.d === acc.anchor.date && t.at && acc.anchor.at && t.at > acc.anchor.at);
+    if (after && t.d <= date) b += t.a;
+    else if (t.d <= acc.anchor.date && t.d > date) b -= t.a;
+  }
+  return r2(b);
+}
+
+export function investValue(state, acc) {
+  const ps = state.positions.filter((p) => p.acc === acc.id);
+  if (!ps.length) return acc.anchor ? acc.anchor.bal : 0;
+  return r2(ps.reduce((s, p) => s + (Number(p.qty) || 0) * (Number(p.price) || 0), 0));
+}
+
+// ---------------------------------------------------------------- import
+const txKey = (t) => t.d + "|" + t.a.toFixed(2) + "|" + norm(t.l);
+
+/** Trouve le compte d'un relevé (identifiant déjà vu) ; null = demander à l'utilisateur. */
+export function matchAccount(state, res) {
+  if (res.ident) {
+    const a = state.accounts.find((x) => (x.match || []).includes(res.ident));
+    if (a) return a;
+  }
+  return null;
+}
+
+export function createAccount(state, { name, type = "courant", bank = "", ident = "" }) {
+  const a = { id: uid(), name, type, bank, match: ident ? [ident] : [], anchor: null };
+  state.accounts.push(a);
+  return a;
+}
+
+/**
+ * Ajoute les opérations d'un relevé à un compte.
+ * - doublons ignorés (on peut réimporter un relevé qui chevauche le précédent) ;
+ * - les dépenses saisies à la main ou venues d'Apple Pay sont remplacées par la vraie opération ;
+ * - les dépenses prévues correspondantes sont retirées.
+ */
+export function importTx(state, acc, res) {
+  if (res.ident && !(acc.match || []).includes(res.ident)) (acc.match = acc.match || []).push(res.ident);
+  if (res.bank && !acc.bank) acc.bank = res.bank;
+  const have = {};
+  for (const t of state.tx) if (t.acc === acc.id && t.src === "import") have[txKey(t)] = (have[txKey(t)] || 0) + 1;
+  const seen = {};
+  let added = 0, dup = 0, replaced = 0, plannedDone = 0;
+  const fresh = [];
+  for (const x of [...res.tx].sort((a, b) => (a.d < b.d ? -1 : 1))) {
+    const k = txKey(x);
+    seen[k] = (seen[k] || 0) + 1;
+    if (seen[k] <= (have[k] || 0)) { dup++; continue; }
+    const t = { id: uid(), acc: acc.id, d: x.d, l: x.l, a: x.a, c: categorize(state, x.l, x.a, x.bankCat), src: "import" };
+    // Une dépense notée à la main / Apple Pay : même montant, date proche → on la remplace
+    if (t.a < 0) {
+      const i = state.tx.findIndex((m) => (m.src === "main" || m.src === "applepay") && !m.done &&
+        (m.acc === acc.id || !m.acc) && Math.abs(m.a - t.a) < 0.01 && daysBetween(m.d, t.d) >= -2 && daysBetween(m.d, t.d) <= 6);
+      if (i >= 0) {
+        const m = state.tx[i];
+        if (m.c && m.c !== "autre") { t.c = m.c; t.m = 1; }
+        if (m.src === "applepay" && m.c && m.c !== "autre") addRule(state, suggestKeyword(t.l), m.c);
+        state.tx.splice(i, 1);
+        replaced++;
+      }
+      const p = matchPlanned(state, t);
+      if (p >= 0) { state.planned.splice(p, 1); plannedDone++; }
+    }
+    state.tx.push(t);
+    fresh.push(t);
+    added++;
+  }
+  if (res.balance && res.balance.date && (!acc.anchor || res.balance.date >= acc.anchor.date)) {
+    acc.anchor = { date: res.balance.date, bal: res.balance.bal, src: "relevé", at: Date.now() };
+  }
+  acc.lastImport = res.tx.reduce((m, t) => (t.d > m ? t.d : m), acc.lastImport || "");
+  return { added, dup, replaced, plannedDone, fresh };
+}
+
+function matchPlanned(state, t) {
+  return state.planned.findIndex((p) => Math.abs(Math.abs(p.a) - Math.abs(t.a)) <= Math.max(1, Math.abs(p.a) * 0.05) &&
+    Math.abs(daysBetween(p.d, t.d)) <= 10);
+}
+
+/** Virements entre deux comptes courants à soi : même montant, signes opposés, à 3 jours près. */
+export function linkInternal(state) {
+  const ids = personalIds(state);
+  const pos = state.tx.filter((t) => ids.has(t.acc) && t.a > 0 && t.c !== "interne" && t.src === "import");
+  let n = 0;
+  for (const t of state.tx) {
+    if (!ids.has(t.acc) || t.a >= 0 || t.c === "interne" || t.src !== "import") continue;
+    const o = pos.find((p) => p.acc !== t.acc && p.c !== "interne" && Math.abs(p.a + t.a) < 0.01 && Math.abs(daysBetween(t.d, p.d)) <= 3);
+    if (o) { t.c = "interne"; o.c = "interne"; n++; }
+  }
+  return n;
+}
+
+/** Dépense ajoutée à la main (ou par le raccourci Apple Pay). */
+export function addManual(state, { d = todayStr(), l, a, c, acc, src = "main" }) {
+  const accId = acc || (accountsOf(state, "courant")[0] || {}).id || null;
+  const t = { id: uid(), acc: accId, d, l, a: -Math.abs(a), c: c || categorize(state, l, -1), src, m: c ? 1 : 0, at: Date.now() };
+  state.tx.push(t);
+  const p = matchPlanned(state, t);
+  if (p >= 0) state.planned.splice(p, 1);
+  return t;
+}
+
+// ---------------------------------------------------------------- paie et périodes
+function personalTx(state) {
+  const ids = personalIds(state);
+  return state.tx.filter((t) => ids.has(t.acc)).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+}
+
+export function salaryInfo(state, allt = personalTx(state)) {
+  let kw = (state.pay.kw || "").trim(), auto = false;
+  if (!kw) {
+    const g = {};
+    for (const t of allt) {
+      if (t.a < 300 || [...SAVE_REAL, "interne"].includes(t.c)) continue;
+      const k = suggestKeyword(t.l);
+      if (!k) continue;
+      const x = (g[k] = g[k] || { m: new Set(), sum: 0 });
+      x.m.add(t.d.slice(0, 7)); x.sum += t.a;
+    }
+    let best = null;
+    for (const [k, x] of Object.entries(g)) {
+      const n = x.m.size;
+      if (n >= 2 && (!best || n > best[1] || (n === best[1] && x.sum > best[2]))) best = [k, n, x.sum];
+    }
+    if (best) { kw = best[0]; auto = true; }
+  }
+  if (!kw) return { kw: "", auto: false, tx: [] };
+  const rx = kwRe(kw);
+  let tx = allt.filter((t) => t.a > 0 && t.c !== "interne" && rx.test(norm(t.l)));
+  if (tx.length) { const med = median(tx.map((t) => t.a)); tx = tx.filter((t) => t.a >= med * 0.5); }
+  return { kw, auto, tx, amount: tx.length ? median(tx.map((t) => t.a)) : 0 };
+}
+
+/** Débuts de période (jours de paie), du plus ancien au plus récent, prolongés jusqu'à aujourd'hui. */
+export function payStarts(state, today = todayStr()) {
+  const allt = personalTx(state);
+  const first = allt.length ? allt[0].d : today;
+  const mode = state.pay.mode;
+  const starts = [];
+  if (mode === "mois") {
+    for (let m = first.slice(0, 7); m <= shiftMonth(today.slice(0, 7), 1); m = shiftMonth(m, 1)) starts.push({ d: m + "-01", real: true });
+    return starts;
+  }
+  const sal = salaryInfo(state, allt);
+  if (mode === "fixe") {
+    const day = +state.pay.day || 1;
+    for (let m = shiftMonth(first.slice(0, 7), -1); m <= shiftMonth(today.slice(0, 7), 1); m = shiftMonth(m, 1)) {
+      const fixed = dayInMonth(m, day);
+      // Paie réellement reçue un peu avant (week-end, jour férié) : on prend la vraie date
+      const real = sal.tx.find((t) => daysBetween(t.d, fixed) >= -2 && daysBetween(t.d, fixed) <= 5);
+      starts.push({ d: real ? real.d : fixed, real: !!real });
+    }
+    return starts.filter((s, i) => i === starts.length - 1 || starts[i + 1].d > first);
+  }
+  // auto : la paie repérée dans les relevés
+  for (const t of sal.tx) if (!starts.length || daysBetween(starts[starts.length - 1].d, t.d) >= 20) starts.push({ d: t.d, real: true });
+  if (!starts.length) return payStarts({ ...state, pay: { ...state.pay, mode: "mois" } }, today);
+  const gaps = starts.slice(1).map((s, i) => daysBetween(starts[i].d, s.d));
+  const day = median(starts.slice(-4).map((s) => +s.d.slice(8, 10)));
+  while (starts[starts.length - 1].d <= today || starts.length < 2) {
+    const last = starts[starts.length - 1].d;
+    let next = dayInMonth(shiftMonth(last.slice(0, 7), 1), day);
+    if (daysBetween(last, next) < 20) next = addDays(last, gaps.length ? median(gaps) : 30);
+    starts.push({ d: next, real: false });
+  }
+  return starts;
+}
+
+export function periods(state, today = todayStr()) {
+  const st = payStarts(state, today);
+  return st.slice(0, -1).map((s, i) => {
+    const end = addDays(st[i + 1].d, -1), mm = addDays(s.d, 15).slice(0, 7);
+    return { id: s.d, start: s.d, end, next: st[i + 1].d, nextReal: st[i + 1].real, title: monthLabel(mm), short: MONTHS_S[+mm.slice(5, 7) - 1] };
+  });
+}
+export function currentPeriod(state, today = todayStr()) {
+  const ps = periods(state, today);
+  return ps.find((p) => p.start <= today && p.end >= today) || ps[ps.length - 1];
+}
+
+// ---------------------------------------------------------------- dépenses d'une période
+export function isIncome(state, t) {
+  if (t.a <= 0) return false;
+  if (["revenus", "autre"].includes(t.c)) return true;
+  return t.a >= 1000;   // petit remboursement dans une catégorie de dépense : diminue la dépense
+}
+
+/** Opérations perso d'une période qui comptent dans le budget (hors virements internes et épargne). */
+export function periodOps(state, p, until) {
+  const ids = personalIds(state);
+  return state.tx.filter((t) => ids.has(t.acc) && t.d >= p.start && t.d <= (until || p.end) && t.c !== "interne" && t.c !== "dd");
+}
+
+export function totals(state, p, until) {
+  let inc = 0, out = 0, sav = 0;
+  const byCat = {};
+  for (const t of periodOps(state, p, until)) {
+    if (SAVE_REAL.includes(t.c)) { sav -= t.a; continue; }
+    if (isIncome(state, t)) { inc += t.a; continue; }
+    out -= t.a;
+    byCat[t.c] = (byCat[t.c] || 0) - t.a;
+  }
+  return { inc: r2(inc), out: r2(out), sav: r2(sav), byCat };
+}
+
+// ---------------------------------------------------------------- charges fixes (reprise de Carnet)
+export function recurring(state, today = todayStr(), days = 190) {
+  const allt = personalTx(state).filter((t) => t.src === "import");
+  if (!allt.length) return [];
+  const last = allt[allt.length - 1].d > today ? allt[allt.length - 1].d : today;
+  const start = addDays(last, -days);
+  const groups = {};
+  for (const t of allt) {
+    if (t.d < start || ["interne", "dd", ...SAVE_REAL].includes(t.c)) continue;
+    const k = merchantKey(t.l) + "|" + (t.a > 0 ? "+" : "-");
+    (groups[k] = groups[k] || []).push(t);
+  }
+  const out = [];
+  for (const [gk, lst] of Object.entries(groups)) {
+    const [key, sign] = gk.split("|"), pos = sign === "+";
+    const clusters = [];
+    for (const t of lst) {
+      const c = clusters.find((c) => Math.abs(t.a - c.med) <= Math.max(1, Math.abs(c.med) * 0.2));
+      if (c) { c.tx.push(t); c.med = median(c.tx.map((x) => x.a)); } else clusters.push({ med: t.a, tx: [t] });
+    }
+    for (const c of clusters) {
+      const { tx, med } = c;
+      const ckey = key + "|" + sign + Math.round(Math.abs(med));
+      if (state.fixed.ignore.includes(ckey)) continue;
+      const months = new Set(tx.map((t) => t.d.slice(0, 7)));
+      const g = median(tx.slice(1).map((t, i) => daysBetween(tx[i].d, t.d)));
+      const tol = pos ? 0.15 : 0.03;
+      const exact = tx.filter((t) => Math.abs(t.a - med) <= Math.max(0.5, Math.abs(med) * tol)).length >= 0.75 * tx.length;
+      let rhythm = null, perMonth = 0;
+      if (tx.length >= 10 && g >= 5 && g <= 9 && exact) { rhythm = "chaque semaine"; perMonth = Math.abs(med) * 52 / 12; }
+      else if (months.size >= 2 && g >= 24 && g <= 38 && tx.length <= months.size + 1 && exact) { rhythm = "chaque mois"; perMonth = Math.abs(med); }
+      if (!rhythm) continue;
+      const lt = tx[tx.length - 1];
+      if (lt.d < addDays(last, rhythm === "chaque semaine" ? -21 : -75)) continue;   // arrêté
+      const next = rhythm === "chaque semaine" ? addDays(lt.d, 7) : dayInMonth(shiftMonth(lt.d.slice(0, 7), 1), +lt.d.slice(8, 10));
+      out.push({ key: ckey, name: key ? key.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase()) : lt.l, label: lt.l, c: lt.c,
+        pos, amount: r2(Math.abs(med)), perMonth: r2(perMonth), rhythm, last: lt.d, next, n: tx.length });
+    }
+  }
+  return out.sort((a, b) => b.perMonth - a.perMonth);
+}
+
+/** Prochaines dates d'une charge fixe jusqu'à une date. */
+function occurrences(f, from, to) {
+  const out = [];
+  let d = f.next;
+  for (let i = 0; i < 60 && d <= to; i++) {
+    if (d > from) out.push(d);
+    d = f.rhythm === "chaque semaine" ? addDays(d, 7) : dayInMonth(shiftMonth(d.slice(0, 7), 1), +f.last.slice(8, 10));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- prévisionnel
+/**
+ * Combien il restera à la prochaine paie :
+ * solde des comptes perso aujourd'hui + rentrées attendues − charges fixes à venir − dépenses prévues.
+ */
+export function forecast(state, today = todayStr()) {
+  const p = currentPeriod(state, today);
+  const accs = accountsOf(state, "courant");
+  const missing = accs.filter((a) => !a.anchor).map((a) => a.name);
+  const balance = r2(accs.reduce((s, a) => s + (balanceAt(state, a, today) || 0), 0));
+  const end = p ? p.end : addDays(today, 30);
+  const sal = salaryInfo(state);
+  const fixed = [];
+  for (const f of recurring(state, today)) {
+    // la paie elle-même ouvre la période suivante : on ne la compte pas
+    if (f.pos && sal.kw && kwRe(sal.kw).test(norm(f.label))) continue;
+    // déjà passée ce mois-ci (vue dans une saisie à la main / Apple Pay) ?
+    for (const d of occurrences(f, today, end)) fixed.push({ ...f, d, a: f.pos ? f.amount : -f.amount });
+  }
+  fixed.sort((a, b) => (a.d < b.d ? -1 : 1));
+  const planned = state.planned.filter((x) => x.d <= end).sort((a, b) => (a.d < b.d ? -1 : 1));
+  const fixedSum = r2(fixed.reduce((s, f) => s + f.a, 0));
+  const plannedSum = r2(planned.reduce((s, x) => s + Math.abs(x.a), 0));
+  const left = r2(balance + fixedSum - plannedSum);
+  const daysLeft = Math.max(1, daysBetween(today, end) + 1);
+  return { period: p, balance, missing, fixed, planned, fixedSum, plannedSum, left, daysLeft, perDay: r2(left / daysLeft), nextPay: p ? p.next : null, salary: sal };
+}
+
+// ---------------------------------------------------------------- budget par catégorie
+export function budget(state, p, today = todayStr()) {
+  const t = totals(state, p);
+  const rows = state.categories.filter((c) => !["revenus", "interne", "dd", ...SAVE_REAL].includes(c.id))
+    .map((c) => ({ ...c, spent: r2(t.byCat[c.id] || 0), budget: Number(c.budget) || 0 }))
+    .filter((c) => c.spent > 0 || c.budget > 0)
+    .sort((a, b) => b.spent - a.spent);
+  const span = daysBetween(p.start, p.end) + 1, gone = Math.min(span, Math.max(0, daysBetween(p.start, today) + 1));
+  return { rows, totals: t, progress: gone / span };
+}
+
+// ---------------------------------------------------------------- compte joint
+export function jointMonth(state, month = todayStr().slice(0, 7)) {
+  const accs = accountsOf(state, "joint");
+  const ids = new Set(accs.map((a) => a.id));
+  const tx = state.tx.filter((t) => ids.has(t.acc) && t.d.slice(0, 7) === month).sort((a, b) => (a.d < b.d ? 1 : -1));
+  const inn = r2(tx.filter((t) => t.a > 0).reduce((s, t) => s + t.a, 0));
+  const spent = r2(-tx.filter((t) => t.a < 0).reduce((s, t) => s + t.a, 0));
+  const bal = accs.length ? r2(accs.reduce((s, a) => s + (balanceAt(state, a) || 0), 0)) : null;
+  const b = Number(state.joint.budget) || 0;
+  return { accs, tx, inn, spent, budget: b, left: r2(b - spent), balance: bal, hasAnchor: accs.some((a) => a.anchor) };
+}
+
+// ---------------------------------------------------------------- patrimoine
+export function netWorth(state) {
+  const rows = state.accounts.filter((a) => !a.closed).map((a) => {
+    let v = balanceAt(state, a);
+    if (a.type === "credit") v = v == null ? null : -Math.abs(v);
+    return { acc: a, value: v };
+  });
+  const by = {};
+  for (const r of rows) if (r.value != null) by[r.acc.type] = r2((by[r.acc.type] || 0) + r.value);
+  const net = r2(rows.reduce((s, r) => s + (r.value || 0), 0));
+  return { rows, by, net };
+}
+
+/** Garde une photo du patrimoine chaque mois (pour la courbe). */
+export function snapshot(state, today = todayStr()) {
+  const nw = netWorth(state);
+  state.history = state.history || {};
+  state.history[today.slice(0, 7)] = { net: nw.net, by: nw.by };
+}
+
+/** Avancement d'un crédit à partir de ses caractéristiques (mensualité constante). */
+export function loanStatus(loan, today = todayStr()) {
+  const { amount, rate, months, start } = loan;
+  if (!amount || !months || !start) return null;
+  const i = (Number(rate) || 0) / 100 / 12;
+  const pay = i ? (amount * i) / (1 - Math.pow(1 + i, -months)) : amount / months;
+  const n = Math.max(0, Math.min(months, (+today.slice(0, 4) - +start.slice(0, 4)) * 12 + (+today.slice(5, 7) - +start.slice(5, 7)) + (+today.slice(8, 10) >= +start.slice(8, 10) ? 1 : 0)));
+  const crd = i ? amount * Math.pow(1 + i, n) - pay * ((Math.pow(1 + i, n) - 1) / i) : amount - pay * n;
+  return { payment: r2(pay), paid: n, left: months - n, crd: r2(Math.max(0, crd)), end: shiftMonth(start.slice(0, 7), months - 1) };
+}
+
+export { longDate };
