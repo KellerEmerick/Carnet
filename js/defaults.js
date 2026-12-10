@@ -100,6 +100,7 @@ export function emptyState() {
     privacy: false,              // mode discret
     bilanSeen: "",               // dernière période dont le bilan a été vu
     subsAck: {},                 // alertes d'abonnements déjà vues
+    classifySkip: {},            // commerçants à laisser en « Non classé » sans redemander
     history: {},
     updated: 0,
   };

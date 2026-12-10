@@ -552,3 +552,24 @@ export function tagTotals(state) {
   for (const t of state.tx) for (const g of t.tags || []) { const x = (out[g] = out[g] || { tag: g, n: 0, total: 0 }); x.n++; x.total -= t.a; }
   return Object.values(out).map((x) => ({ ...x, total: r2(x.total) })).sort((a, b) => b.total - a.total);
 }
+
+// ================================================================ à classer
+/** Dépenses que l'app n'a pas su classer, regroupées par commerçant (une seule question par commerçant). */
+export function toClassify(state) {
+  const skip = state.classifySkip || {};
+  const groups = {};
+  for (const t of state.tx) {
+    if (t.c !== "autre" || t.m) continue;
+    const k = merchantKey(t.l);
+    if (skip[k]) continue;
+    const g = (groups[k] = groups[k] || { key: k, l: t.l, n: 0, total: 0, ids: [], last: "" });
+    g.n++; g.total = r2(g.total + t.a); g.ids.push(t.id);
+    if (t.d > g.last) { g.last = t.d; g.l = t.l; }
+  }
+  return Object.values(groups).sort((a, b) => b.n - a.n || Math.abs(b.total) - Math.abs(a.total));
+}
+/** Range toutes les opérations de ce commerçant et retient le choix pour les prochaines fois. */
+export function classifyGroup(state, g, c) {
+  addRule(state, suggestKeyword(g.l), c);
+  for (const t of state.tx) if (g.ids.includes(t.id)) t.c = c;
+}

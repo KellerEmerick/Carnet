@@ -129,6 +129,8 @@ function screenHome() {
   // bandeaux
   const pb = M.pendingBilan(S);
   if (pb) h += banner(GREEN, "star", "Ta paie est arrivée", `Voir le bilan de ${pb.title.toLowerCase()}`, `data-a="bilan" data-k="${pb.id}"`);
+  const todo = M.toClassify(S);
+  if (todo.length) { const n = todo.reduce((x, g) => x + g.n, 0); h += banner(BLUE, "tag", `${plural(n, "dépense", "dépenses")} à classer`, `${plural(todo.length, "commerçant inconnu", "commerçants inconnus")} · l’app retiendra ton choix`, `data-a="classify"`); }
   if (M.importDue(S)) h += banner(BLUE, "bell", "C’est le moment d’importer tes relevés", `Rappel du ${S.reminderDay} de chaque mois`, `data-a="import"`);
   for (const al of M.subAlerts(S).slice(0, 2)) {
     h += banner(ORANGE, "play", al.kind === "prix" ? `${al.name} : le prix change` : `Nouvel abonnement : ${al.name}`,
@@ -596,7 +598,12 @@ const A = {
   payMode: (d) => { S.pay.mode = d.k; render(); },
   finishWelcome: () => { ui.welcome = null; Store.save(S); render(); },
 
-  pickCat: (d, el) => { el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el)); el.closest(".sheet").dataset.cat = d.id; },
+  pickCat: (d, el) => {
+    el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el));
+    const sh = el.closest(".sheet"); sh.dataset.cat = d.id;
+    if (sh._quick) setTimeout(() => sh._quick(d.id), 180);
+  },
+  classify: () => classifySheet(),
 
   import: async () => {
     // pas de filtre : sur iPhone, un filtre trop strict grise certains fichiers (CSV Revolut…)
@@ -716,7 +723,9 @@ function importSheet(found, errors) {
       ui.tab = "home"; ui.page = null;
       commit(`${plural(added, "opération ajoutée", "opérations ajoutées")}${repl ? ` · ${repl} saisies remplacées` : ""}${reimbDone ? ` · ${plural(reimbDone, "remboursement reçu", "remboursements reçus")}` : ""}`);
       const nb = S.accounts.filter((a) => !a.anchor && (a.type === "courant" || a.type === "joint" || a.type === "livret"));
+      ui.afterImport = true;
       if (nb.length) setTimeout(() => balanceSheet(nb[0], "Le relevé n’indique pas le solde. Quel est le solde actuel de ce compte dans ton app bancaire ?"), 450);
+      else setTimeout(nextAfterImport, 450);
     },
   });
   sh.addEventListener("input", (e) => {
@@ -822,6 +831,7 @@ function catSheet(c = null, fromGrid = false) {
         const under = [...document.querySelectorAll(".sheet")].filter((x) => x !== sh).pop();
         const grid = under && under.querySelector(".cats");
         if (grid) { grid.outerHTML = catGrid(target.id, grid.dataset.only ? spendCats : null); under.dataset.cat = target.id; }
+        if (under && under._quick) setTimeout(() => under._quick(target.id), 450);
         Store.save(S); toast("Catégorie créée");
       } else commit(isNew ? "Catégorie créée" : "Enregistré");
     },
@@ -868,6 +878,7 @@ function balanceSheet(acc, msg = "") {
       if (isNaN(v)) { toast("Indique un montant"); return false; }
       acc.anchor = { date: sheetVal("d", sh) || todayStr(), bal: v, src: "saisi", at: Date.now() };
       commit("Solde enregistré");
+      if (ui.afterImport) setTimeout(nextAfterImport, 450);
     },
   });
 }
@@ -1072,6 +1083,39 @@ function bilanSheet(pid) {
     <div class="section"><button class="btn" data-a="bilanOk" data-k="${p.id}">Commencer le nouveau mois</button></div>`);
 }
 A.bilanOk = (d) => { if (d.k > (S.bilanSeen || "")) S.bilanSeen = d.k; closeAll(); commit(); };
+
+/** Après un import : solde manquant demandé, puis les dépenses à classer. */
+function nextAfterImport() {
+  const nb = S.accounts.find((a) => !a.anchor && (a.type === "courant" || a.type === "joint" || a.type === "livret"));
+  if (nb) return;            // la feuille du solde est ouverte, on reviendra ici après
+  ui.afterImport = false;
+  if (M.toClassify(S).length) classifySheet();
+}
+
+/** Une question par commerçant inconnu ; le choix devient une règle pour les prochaines fois. */
+function classifySheet(i = 0) {
+  const list = M.toClassify(S);
+  if (!list.length) { closeAll(); commit("Tout est classé 👍"); return; }
+  const g = list[Math.min(i, list.length - 1)];
+  const sh = openSheet(`À classer · ${Math.min(i, list.length - 1) + 1} sur ${list.length}`, `<div style="text-align:center;padding:2px 16px 14px">
+      <div style="font-size:22px;font-weight:700">${esc(prettyLabel(g.l))}</div>
+      <div class="foot" style="margin:4px 0 0">${esc(g.l)}</div>
+      <div class="kpi ${amountCls(g.total)}" style="font-size:26px;margin-top:8px">${signedEur(g.total)}</div>
+      <div class="s">${g.n > 1 ? plural(g.n, "opération", "opérations") + " · " : ""}dernière ${relDay(g.last).toLowerCase()}</div></div>
+    <div class="section"><div class="section-h"><span class="cap">Où ranger ${g.n > 1 ? "ces dépenses" : "cette dépense"} ?</span></div>${catGrid("", g.total < 0 ? spendCats : null)}</div>
+    <p class="foot" style="margin:0 20px 12px">L’app s’en souviendra : les prochains paiements chez ce commerçant seront rangés tout seuls.</p>
+    <div class="section" style="display:flex;gap:10px"><button class="btn tinted" data-a="classifyNext" data-k="${i + 1}">Plus tard</button>
+      <button class="btn tinted" data-a="classifyKeep" data-k="${esc(g.key)}" data-i="${i}">Laisser non classé</button></div>
+    <div class="section"><button class="btn danger" data-a="classifyDel" data-k="${esc(g.key)}" data-i="${i}">Supprimer ${g.n > 1 ? "ces opérations" : "cette opération"}</button></div>`);
+  sh._quick = (c) => { M.classifyGroup(S, g, c); M.snapshot(S); Store.save(S); toast(`${prettyLabel(g.l)} → ${cat(c).name}`); classifySheet(i); };
+}
+A.classifyNext = (d) => { const n = M.toClassify(S).length; if (+d.k >= n) { closeAll(); rerender(); return; } classifySheet(+d.k); };
+A.classifyKeep = (d) => { S.classifySkip[d.k] = 1; Store.save(S); classifySheet(+d.i); };
+A.classifyDel = (d) => {
+  const g = M.toClassify(S).find((x) => x.key === d.k);
+  if (!g) return;
+  S.tx = S.tx.filter((t) => !g.ids.includes(t.id)); M.snapshot(S); Store.save(S); toast("Supprimé"); classifySheet(+d.i);
+};
 
 function rulesSheet() {
   const sh = openSheet("Règles", section("", `<div class="field"><input name="kw" placeholder="Mot du libellé, ex. PICARD" style="text-align:left" autocapitalize="characters"></div>`,

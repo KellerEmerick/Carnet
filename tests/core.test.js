@@ -181,3 +181,20 @@ test("abonnements et alerte de prix", () => {
   const al = M.subAlerts(s, "2026-12-01");
   assert.ok(al.some((x) => x.kind === "prix" && x.to === 15.99), JSON.stringify(al));
 });
+
+test("dépenses à classer : une question par commerçant, puis plus jamais", () => {
+  const s = emptyState();
+  const acc = M.createAccount(s, { name: "CC", type: "courant" });
+  M.importTx(s, acc, { tx: [
+    { d: "2026-12-02", l: "CB BOUTIQUE ZEPHYR 01/12", a: -23.5 }, { d: "2026-12-05", l: "CB BOUTIQUE ZEPHYR 04/12", a: -12 },
+    { d: "2026-12-06", l: "CB LA PETITE FOLIE", a: -40 }], balance: null });
+  const todo = M.toClassify(s);
+  assert.equal(todo.length, 2);
+  assert.equal(todo[0].n, 2);
+  M.classifyGroup(s, todo[0], "shopping");
+  assert.equal(M.toClassify(s).length, 1);
+  M.importTx(s, acc, { tx: [{ d: "2026-12-09", l: "CB BOUTIQUE ZEPHYR 08/12", a: -5 }], balance: null });
+  assert.equal(s.tx.find((t) => t.l.includes("08/12")).c, "shopping");
+  s.classifySkip[M.toClassify(s)[0].key] = 1;
+  assert.equal(M.toClassify(s).length, 0);
+});
