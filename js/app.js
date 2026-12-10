@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.65";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.66";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1804,7 +1804,7 @@ function finishSetup() {
     <div class="row"><div class="main">Charges fixes</div><div class="v">${eur0(r.charges)}</div></div>
     <div class="row"><div class="main">Épargne</div><div class="v">${eur0(r.save)}</div></div>
     <div class="row"><div class="main"><b>Il te reste pour vivre</b></div><div class="v"><b>${eur0(r.left)}</b></div></div>`,
-    { foot: "Chaque mois : ajoute tes dépenses prévues avec le gros bouton bleu" + (S.features.primes ? ", ta prime" : "") + " et ta CAF quand l’app te la demande. Pour les stats, importe tes anciens relevés quand tu veux (onglet Stats)." })
+    { foot: "Chaque mois : ajoute tes dépenses du mois avec le gros bouton bleu" + (S.features.primes ? ", ta prime" : "") + " et ta CAF quand l’app te la demande. Pour les stats, importe tes anciens relevés quand tu veux (onglet Stats)." })
     + `<div class="section"><button class="btn tinted" data-a="import">${icon("down", 20)} Importer mes anciens relevés</button></div>`, { doneLabel: "OK" });
 }
 
@@ -1817,10 +1817,10 @@ function screenSMois() {
   const per = Math.max(0, r.left) / daysIn(m);
   h += `<div class="sum"><div class="lbl">Il te reste pour vivre</div><div class="big ${r.left < 0 ? "bad" : ""}">${eur0(r.left)}</div>
     <div class="per">sur <b class="num">${eur0(r.income)}</b> de rentrées ce mois-ci</div></div>`;
-  h += `<div class="section"><button class="btn big-add" data-a="sLine" data-k="exp">${icon("plus", 22, 2.6)} Ajouter une dépense prévue</button></div>`;
+  h += `<div class="section"><button class="btn big-add" data-a="sLine" data-k="exp">${icon("plus", 22, 2.6)} Ajouter une dépense</button></div>`;
   // barre : où part la paie
   if (r.income > 0) {
-    const seg = [[r.charges, "#5E6AD2", "Charges"], [r.save, BLUE, "Épargne"], [r.expOther, ORANGE, "Prévu"], [Math.max(0, r.left), GREEN, "Pour vivre"]].filter((x) => x[0] > 0);
+    const seg = [[r.charges, "#5E6AD2", "Charges"], [r.save, BLUE, "Épargne"], [r.expOther, ORANGE, "Dépenses"], [Math.max(0, r.left), GREEN, "Pour vivre"]].filter((x) => x[0] > 0);
     const tot = Math.max(r.income, seg.reduce((s, x) => s + x[0], 0));
     h += `<div class="hc"><div class="split">${seg.map(([v, c]) => `<i style="flex:${v / tot};background:${c}"></i>`).join("")}</div>
       <div class="legend keys">${seg.map(([v, c, l]) => `<span><b style="color:${c}">●</b> ${l} <span class="num">${eur0(v)}</span></span>`).join("")}</div></div>`;
@@ -1841,8 +1841,8 @@ function screenSMois() {
   h += `<div class="section"><div class="section-h"><span class="cap" style="font-size:15px">🔒 Fixe chaque mois</span><span class="muted num" style="font-size:13px">${eur0(r.charges + r.save)}</span></div>
     <div class="group fixmini"><button class="fx" data-a="tab" data-k="charges"><span>Charges fixes <i>· ${plural(sp0.charges.length, "charge")}</i></span><b class="num">${eur0(r.charges)}</b></button>
     <button class="fx" data-a="sVal" data-k="save"><span>Épargne</span><b class="num">${eur0(r.save)}</b></button></div></div>`;
-  h += section("Prévu ce mois-ci", r.exp.length ? r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join("")
-    : `<div class="row muted">Rien de prévu pour l’instant</div>`,
+  h += section("Dépenses pour ce mois", r.exp.length ? r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join("")
+    : `<div class="row muted">Aucune dépense pour l’instant</div>`,
   { action: r.exp.length ? `<span class="muted num" style="font-size:15px">${eur0(r.expOther)}</span>` : "", foot: "Courses, sorties, garage, cadeau… ajoute-les avec le gros bouton bleu : le reste se recalcule." });
   h += rent;
   return h;
@@ -1932,7 +1932,7 @@ function primeBrutSheet() {
 A.sLine = (d) => {
   const m = ui.sMonth || curMonth(), o = sm(m), list = (o[d.k] = o[d.k] || []);
   const x = d.id ? list.find((y) => y.id === d.id) : null;
-  const sh = openSheet(d.k === "inc" ? "Rentrée en plus" : x ? "Dépense prévue" : "Prévoir une dépense", amountField(x ? String(x.a).replace(".", ",") : "")
+  const sh = openSheet(d.k === "inc" ? "Rentrée en plus" : x ? "Dépense du mois" : "Nouvelle dépense", amountField(x ? String(x.a).replace(".", ",") : "")
     + section("", `<div class="field"><label>Pour</label><input name="l" value="${esc(x ? x.l : "")}" placeholder="${d.k === "inc" ? "Ex. Remboursement" : "Ex. Garage"}"></div>`)
     + (!x && d.k === "inc" ? section("", `<label class="row"><div class="main"><div class="t">Tous les mois</div><div class="s">Revient chaque mois à partir de celui-ci</div></div><span class="switch"><input type="checkbox" name="monthly"><i></i></span></label>`) : "")
     + (x ? `<div class="section"><button class="btn danger" data-a="sLineDel" data-k="${d.k}" data-id="${x.id}">Supprimer</button></div>` : ""), {
