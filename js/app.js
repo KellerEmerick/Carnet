@@ -486,13 +486,13 @@ function render() {
     document.querySelector(".tabbar")?.remove();
     return;
   }
-  const y = window.scrollY;
+  const y = lockY != null ? lockY : window.scrollY;
   app.innerHTML = ui.page ? PAGES[ui.page]() : SCREENS[ui.tab]();
   let tb = document.querySelector(".tabbar");
   if (!tb) { tb = document.createElement("nav"); tb.className = "tabbar"; tb.setAttribute("aria-label", "Onglets"); document.body.appendChild(tb); }
   tb.innerHTML = `<div class="tabs">${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${!ui.page && ui.tab === k ? "on" : ""}" aria-current="${!ui.page && ui.tab === k ? "page" : "false"}">${icon(TABS[k][1], 24, 1.8)}<span>${TABS[k][0]}</span></button>`).join("")}</div>
     <button class="fab" data-a="addExpense" aria-label="Ajouter une dépense">${icon("plus", 26, 2.4)}</button>`;
-  window.scrollTo(0, ui.keepScroll ? y : 0);
+  if (lockY != null) { if (!ui.keepScroll) lockY = 0; } else window.scrollTo(0, ui.keepScroll ? y : 0);
   ui.keepScroll = false;
   onScroll();
 }
@@ -514,7 +514,7 @@ function openSheet(title, body, { done = null, doneLabel = "OK", stack = false }
   sh.innerHTML = `<div class="sh"><button class="iconbtn" data-a="closeSheet" aria-label="Fermer">${icon("x", 16, 2.6)}</button><h3>${esc(title)}</h3>
     ${done ? `<button class="iconbtn done" data-a="sheetDone">${doneLabel}</button>` : `<span style="min-width:44px"></span>`}</div>${body}`;
   document.body.append(scrim, sh);
-  document.body.style.overflow = "hidden";
+  lockScroll();
   requestAnimationFrame(() => { scrim.classList.add("on"); sh.classList.add("on"); });
   return sh;
 }
@@ -524,9 +524,26 @@ function closeSheet() {
   const sc = sh.previousElementSibling;
   sh.classList.add("closing");
   [sh, sc].forEach((e) => { if (e) { e.classList.remove("on"); setTimeout(() => e.remove(), 400); } });
-  if (!topSheet()) document.body.style.overflow = "";
+  if (!topSheet()) unlockScroll();
 }
-function closeAll() { document.querySelectorAll(".sheet, .scrim").forEach((e) => e.remove()); document.body.style.overflow = ""; }
+function closeAll() { document.querySelectorAll(".sheet, .scrim").forEach((e) => e.remove()); unlockScroll(); }
+// Bloque la page derrière une feuille (sur iPhone, overflow:hidden ne suffit pas : le clavier fait remonter la page).
+let lockY = null;
+function lockScroll() {
+  if (lockY != null) return;
+  lockY = window.scrollY;
+  Object.assign(document.body.style, { position: "fixed", top: -lockY + "px", left: "0", right: "0" });
+}
+function unlockScroll() {
+  if (lockY == null) return;
+  const y = lockY; lockY = null;
+  Object.assign(document.body.style, { position: "", top: "", left: "", right: "" });
+  window.scrollTo(0, y);
+}
+// Quand le clavier se ferme, on remet la page en place (iOS la laisse parfois décalée).
+document.addEventListener("focusout", (e) => {
+  if (e.target.closest && e.target.closest(".sheet")) setTimeout(() => { if (!document.activeElement || !document.activeElement.closest(".sheet")) window.scrollTo(0, 0); }, 120);
+});
 let toastT;
 function toast(text) {
   let t = document.querySelector(".toast");
@@ -754,7 +771,6 @@ function expenseSheet() {
       commit("Dépense ajoutée");
     },
   });
-  setTimeout(() => sh.querySelector('[name="a"]').focus(), 350);
 }
 
 function plannedSheet(p = null) {

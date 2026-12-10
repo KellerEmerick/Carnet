@@ -1,5 +1,5 @@
 // Fait marcher l'app sans réseau : les fichiers de l'app sont gardés dans le téléphone.
-const V = "comptes-v2";
+const V = "comptes-v3";
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/app.css", "js/app.js", "js/util.js", "js/defaults.js", "js/parse.js",
   "js/importer.js", "js/model.js", "js/store.js", "js/extras.js", "js/icons.js", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(FILES))); self.skipWaiting(); });

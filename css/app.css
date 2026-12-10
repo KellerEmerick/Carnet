@@ -157,12 +157,12 @@ button.row:active { background: var(--fill); }
 /* ---------- feuilles flottantes ---------- */
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.25); z-index: 40; opacity: 0; transition: opacity .3s; }
 .scrim.on { opacity: 1; }
-.sheet { position: fixed; left: 8px; right: 8px; bottom: calc(var(--safe-b) + 8px); z-index: 41; max-height: calc(100vh - var(--safe-t) - 40px); overflow-y: auto;
+.sheet { position: fixed; left: 8px; right: 8px; bottom: calc(var(--safe-b) + 8px); z-index: 41; max-height: calc(100vh - var(--safe-t) - 40px); max-height: calc(100dvh - var(--safe-t) - 40px); overflow-y: auto; overscroll-behavior: contain;
   --glass: color-mix(in srgb, var(--bg) 88%, transparent); border-radius: var(--r-sheet); padding: 0 0 12px; transform: translateY(calc(100% + 40px));
   transition: transform .5s var(--spring); max-width: 624px; margin: 0 auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .sheet.on { transform: none; }
 .sheet .grab { display: none; }
-.sheet .sh { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px; position: sticky; top: 0; z-index: 1; }
+.sheet .sh { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px; position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .sheet .sh h3 { margin: 0; font-size: 17px; font-weight: 700; flex: 1; text-align: center; }
 .sheet .sh .iconbtn { height: 44px; min-width: 44px; padding: 0 16px; border-radius: 22px; background: var(--fill); color: var(--ink); font-weight: 600; }
 .sheet .sh .iconbtn.done { background: var(--accent); color: #fff; }
