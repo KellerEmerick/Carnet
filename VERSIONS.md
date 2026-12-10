@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.40 | 10 déc. 2026 | « Prime d’octobre », « Prime d’avril » : élision devant voyelle |
 | 0.39 | 10 déc. 2026 | Prime payée le mois d’après : en décembre, « Prime de novembre » ; Mes primes rangées par mois gagné, avec le mois de paiement |
 | 0.38 | 10 déc. 2026 | Rentrées de chaque mois (« Tous les mois » en ajoutant une rentrée) : montant modifiable, « Pas ce mois-ci », « Ne revient plus » |
 | 0.37 | 10 déc. 2026 | « Emerick » sans accent ; primes saisies en brut, net calculé tout seul (cotisations et impôt à la source réglables dans la même fiche) |
