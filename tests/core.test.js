@@ -338,3 +338,12 @@ test("virements : prénom + nom, sans les seconds prénoms", async () => {
   assert.equal(prettyLabel("To Hélène Rose Petit"), "Hélène Petit");
   assert.equal(prettyLabel("CB CARREFOUR MARKET 12/11"), "Carrefour Market");
 });
+
+test("versement automatique mensuel sur un livret", async () => {
+  const M = await import("../js/model.js");
+  const acc = { id: "x", type: "livret", anchor: { bal: 340, date: "2026-12-10" }, auto: { amount: 30, day: 5, from: "2026-12-10" } };
+  const st = { tx: [], accounts: [acc], positions: [] };
+  assert.equal(M.balanceAt(st, acc, "2026-12-31"), 340);
+  assert.equal(M.balanceAt(st, acc, "2027-01-05"), 370);
+  assert.equal(M.balanceAt(st, acc, "2027-03-10"), 430);
+});

@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.51 | 10 déc. 2026 | Épargne : « Versé chaque mois » sur les livrets et l’assurance vie, le solde monte tout seul chaque mois au jour choisi. |
 | 0.50 | 10 déc. 2026 | Prêt immo : « Déjà payé » total des mensualités, détaillé en capital + intérêts ; « % du capital remboursé ». |
 | 0.49 | 10 déc. 2026 | Actions : la devise de cotation (ex. dollars) est retrouvée toute seule même si la ligne était en euros, puis convertie en €. |
 | 0.48 | 10 déc. 2026 | Bilan : « Ta plus grosse dépense » ne répète plus la plus grosse catégorie et ignore le prêt, le loyer et le compte joint. |

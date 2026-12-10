@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.50";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.51";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -425,6 +425,7 @@ function screenPatrimoine() {
         s = plural(ps.length, "ligne");
         if (cost) { const g = ((r.value - cost) / cost) * 100; extra = `<div class="s" style="text-align:right;font-weight:600;color:${g >= 0 ? GREEN : RED}">${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(0)} %</div>`; }
       }
+      if (a.auto && a.auto.amount) s += ` · +${eur0(a.auto.amount)}/mois`;
       if (a.type === "credit" && a.loan) { const ls = M.loanStatus(a.loan); if (ls) s = `${eur0(ls.payment)}/mois · fin ${monthLabel(ls.end).toLowerCase()}`; }
       if ((a.type === "courant" || a.type === "joint") && a.overdraft && r.value != null) s = `${eur0(r.value + Number(a.overdraft))} dispo · découvert ${eur0(a.overdraft)}`;
       if (a.type === "livret" && a.cap) s = Math.round(((r.value || 0) / a.cap) * 100) + " % du plafond";
@@ -1138,6 +1139,8 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
     ${a.type === "especes" ? "" : `<div class="field"><label>Banque</label><input name="bank" value="${esc(a.bank || "")}" placeholder="facultatif"></div>`}
     ${a.type === "courant" || a.type === "joint" ? `<div class="field"><label>Découvert autorisé</label><input name="overdraft" inputmode="decimal" value="${a.overdraft || ""}" placeholder="0"><span class="muted">€</span></div>` : ""}
     ${!isNew && !["courant", "joint", "credit"].includes(a.type) ? `<label class="row"><div class="main"><div class="t">Compter dans mes économies</div></div><span class="switch"><input type="checkbox" name="inpat" ${a.hidden ? "" : "checked"}><i></i></span></label>` : ""}
+    ${a.type === "livret" ? `<div class="field"><label>Versé chaque mois</label><input name="autoAmt" inputmode="decimal" value="${(a.auto && a.auto.amount) || ""}" placeholder="ex. 30"><span class="muted">€</span></div>
+      <div class="field"><label>Le</label><input name="autoDay" inputmode="numeric" value="${(a.auto && a.auto.day) || ""}" placeholder="1"><span class="muted">du mois</span></div>` : ""}
     ${a.type === "livret" ? `<div class="field"><label>Plafond</label><input name="cap" inputmode="decimal" value="${a.cap || ""}" placeholder="ex. 22 950"><span class="muted">€</span></div>` : ""}`);
   if (!isNew && a.type === "especes") {
     const b = M.balanceAt(S, a) || 0, log = (a.cashLog || []).slice(-8).reverse();
@@ -1163,7 +1166,7 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
     { foot: (() => { const ls = M.loanStatus(L); return ls ? `Mensualité ${eur(ls.payment)} · ${ls.paid} payées, ${ls.left} restantes · capital restant dû ${eur0(ls.crd)}.` : "Le capital restant dû se calcule tout seul chaque mois. Ajoute aussi la maison (type « Livret / épargne » ou « Investissements ») avec sa valeur estimée."; })() });
   } else if (!isNew) {
     const b = M.balanceAt(S, a);
-    body += section("", `<button class="row" data-a="setBalance" data-id="${a.id}"><div class="main"><div class="t">Solde</div><div class="s">${a.anchor ? "indiqué au " + fmtDate(a.anchor.date) + " (" + (a.anchor.src || "") + ")" : "inconnu"}</div></div>
+    body += section("", `<button class="row" data-a="setBalance" data-id="${a.id}"><div class="main"><div class="t">Solde</div><div class="s">${a.anchor ? "indiqué au " + fmtDate(a.anchor.date) + (a.anchor.src ? " (" + a.anchor.src + ")" : "") : a.auto ? "depuis le " + fmtDate(a.auto.from) : "inconnu"}${a.auto ? ` · +${eur0(a.auto.amount)} le ${a.auto.day} de chaque mois` : ""}</div></div>
       <div class="v">${b == null ? "à indiquer" : eur(b)}${b != null && a.overdraft ? `<div class="s">${eur0(b + Number(a.overdraft))} dispo</div>` : ""}</div>${chev}</button>`, { foot: a.type === "courant" || a.type === "joint" ? "Avec un découvert autorisé, ton « zéro » devient −découvert : le reste jusqu’à la paie en tient compte." : "" });
   }
   if (!isNew) body += `<div class="section"><button class="btn danger" data-a="delAccount" data-id="${a.id}">Supprimer ce compte</button></div>`;
@@ -1175,6 +1178,15 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
       const target = acc || M.createAccount(S, { name, type: sheetVal("type", sh) });
       target.name = name; target.type = sheetVal("type", sh); target.bank = sheetVal("bank", sh);
       const cap = parseAmount(sheetVal("cap", sh)); if (!isNaN(cap)) target.cap = cap;
+      if (sh.querySelector('[name="autoAmt"]')) {
+        const amt = parseAmount(sheetVal("autoAmt", sh)), day = Math.min(28, Math.max(1, Math.round(num(sheetVal("autoDay", sh))) || 1));
+        if (isNaN(amt) || amt <= 0) delete target.auto;
+        else if (!target.auto || target.auto.amount !== amt || target.auto.day !== day) {
+          // on fige le solde d'aujourd'hui (versements passés compris) puis le nouveau montant compte à partir de demain
+          if (target.auto && target.anchor) { const b0 = M.balanceAt(S, target); target.anchor = { ...target.anchor, bal: b0, date: todayStr() }; }
+          target.auto = { amount: amt, day, from: todayStr() };
+        }
+      }
       const ip = sh.querySelector('[name="inpat"]'); if (ip) target.hidden = !ip.checked;
       if (sh.querySelector('[name="overdraft"]')) { const od = parseAmount(sheetVal("overdraft", sh)); target.overdraft = isNaN(od) ? 0 : Math.abs(od); }
       if (target.type === "credit" && sh.querySelector('[name="lamount"]')) {

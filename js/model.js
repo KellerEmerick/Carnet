@@ -65,8 +65,11 @@ export const txOf = (state, accId) => state.tx.filter((t) => t.acc === accId);
 export function balanceAt(state, acc, date = todayStr()) {
   if (acc.type === "invest") return investValue(state, acc);
   if (acc.type === "credit" && acc.loan) { const ls = loanStatus(acc.loan, date); if (ls) return ls.crd; }
-  if (!acc.anchor) return null;
-  let b = acc.anchor.bal;
+  const au = acc.auto && Number(acc.auto.amount) ? acc.auto : null;
+  if (!acc.anchor && !au) return null;
+  let b = acc.anchor ? acc.anchor.bal : 0;
+  if (au) b += autoCount(au, acc.anchor ? acc.anchor.date : "", date) * Number(au.amount);
+  if (!acc.anchor) return r2(b);
   for (const t of state.tx) {
     if (t.acc !== acc.id) continue;
     // Saisie à la main / Apple Pay faite après avoir indiqué le solde : comptée même si elle est datée du même jour
@@ -75,6 +78,19 @@ export function balanceAt(state, acc, date = todayStr()) {
     else if (t.d <= acc.anchor.date && t.d > date) b -= t.a;
   }
   return r2(b);
+}
+
+/** Nombre de versements automatiques (le jour J de chaque mois) passés après « after » et jusqu'à « date ». */
+export function autoCount(au, after, date) {
+  const start = after > (au.from || "") ? after : au.from || after;
+  if (!start || date <= start) return 0;
+  const day = String(Math.min(28, Math.max(1, Number(au.day) || 1))).padStart(2, "0");
+  let n = 0;
+  for (let m = start.slice(0, 7); m <= date.slice(0, 7); m = shiftMonth(m, 1)) {
+    const d = m + "-" + day;
+    if (d > start && d <= date) n++;
+  }
+  return n;
 }
 
 export function investValue(state, acc) {
