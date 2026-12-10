@@ -246,6 +246,14 @@ export function periods(state, today = todayStr()) {
     return { id: s.d, start: s.d, end, next: st[i + 1].d, realStart: s.real, nextReal: st[i + 1].real, title: monthLabel(mm), short: MONTHS_S[+mm.slice(5, 7) - 1] };
   });
 }
+/** Mois calendaires (du 1er au dernier jour) : la base des stats et des bilans. */
+export function months(state, today = todayStr()) {
+  return periods({ ...state, pay: { ...state.pay, mode: "mois" } }, today);
+}
+export function currentMonth(state, today = todayStr()) {
+  const ps = months(state, today);
+  return ps.find((p) => p.start <= today && p.end >= today) || ps[ps.length - 1];
+}
 export function currentPeriod(state, today = todayStr()) {
   const ps = periods(state, today);
   return ps.find((p) => p.start <= today && p.end >= today) || ps[ps.length - 1];
@@ -456,13 +464,13 @@ export { longDate };
 // ================================================================ statistiques
 /** Périodes de paie terminées (les n dernières), avec leurs totaux. */
 export function pastPeriods(state, n = 6, today = todayStr()) {
-  const ps = periods(state, today).filter((p) => p.end < today);
+  const ps = months(state, today).filter((p) => p.end < today);
   return ps.slice(-n).map((p) => ({ ...p, t: totals(state, p) }));
 }
 
 export function trends(state, today = todayStr()) {
   const past = pastPeriods(state, 6, today);
-  const cur = currentPeriod(state, today);
+  const cur = currentMonth(state, today);
   const curT = cur ? totals(state, cur) : null;
   const n = past.length || 1;
   const avgOut = r2(past.reduce((s, p) => s + p.t.out, 0) / n);
@@ -494,7 +502,7 @@ export function trends(state, today = todayStr()) {
   const yearSum = (yy) => -state.tx.filter((t) => ids.has(t.acc) && t.a < 0 && !["interne", "change", "dd", ...SAVE_REAL].includes(t.c) && t.d >= yy + "-01-01" && t.d <= yy + md).reduce((s, t) => s + t.a, 0);
   const year = { cur: r2(yearSum(y)), prev: r2(yearSum(y - 1)) };
   // épargne de l'année
-  const yearSaved = r2(periods(state, today).filter((p) => p.start.slice(0, 4) === String(y) && p.end < today).reduce((s, p) => { const t = totals(state, p); return s + t.inc - t.out; }, 0));
+  const yearSaved = r2(months(state, today).filter((p) => p.start.slice(0, 4) === String(y) && p.end < today).reduce((s, p) => { const t = totals(state, p); return s + t.inc - t.out; }, 0));
   return { past, cur, curT, avgOut, avgInc, avgSav, cats, incBy, merchants, wd, days, year, yearSaved,
     rate: avgInc ? Math.round(((avgInc - avgOut) / avgInc) * 100) : 0 };
 }
@@ -583,10 +591,10 @@ export function bilan(state, p, today = todayStr()) {
 }
 /** Période dont le bilan n'a pas encore été vu (la dernière terminée, si la nouvelle paie est arrivée). */
 export function pendingBilan(state, today = todayStr()) {
-  const ps = periods(state, today).filter((p) => p.end < today);
+  const ps = months(state, today).filter((p) => p.end < today);
   const last = ps[ps.length - 1];
   if (!last || state.bilanSeen === last.id) return null;
-  const cur = currentPeriod(state, today);
+  const cur = currentMonth(state, today);
   if (cur && !cur.realStart) return null;            // la paie n'est pas encore arrivée
   if (!state.tx.some((t) => t.d >= last.start && t.d <= last.end)) return null;
   return last;

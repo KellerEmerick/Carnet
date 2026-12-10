@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.30";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.31";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -136,7 +136,7 @@ function screenHome() {
   }
   // bandeaux
   const pb = M.pendingBilan(S);
-  if (pb) h += banner(GREEN, "star", "Ta paie est arrivée", `Voir le bilan de ${pb.title.toLowerCase()}`, `data-a="bilan" data-k="${pb.id}"`);
+  if (pb) h += banner(GREEN, "star", "Le mois est terminé", `Voir le bilan de ${pb.title.toLowerCase()}`, `data-a="bilan" data-k="${pb.id}"`);
   if (!S.mainBank) h += banner(INDIGO, "bank", "Quelle est ta banque principale ?", "Celle où arrive ta paie", `data-a="askBank"`);
   const todo = M.toClassify(S);
   if (todo.length) { const n = todo.reduce((x, g) => x + g.n, 0); h += banner(BLUE, "tag", `${plural(n, "dépense", "dépenses")} à classer`, `${plural(todo.length, "commerçant inconnu", "commerçants inconnus")} · l’app retiendra ton choix`, `data-a="classify"`); }
@@ -229,17 +229,17 @@ function screenOps() {
 function screenStats() {
   let h = titlebar("Stats", { acts: avatarBtn() });
   h += `<div class="seg">${[["budget", "Budget du mois"], ["trends", "Tendances"]].map(([k, l]) => `<button data-a="statsView" data-k="${k}" class="${ui.statsView === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-  const ps = M.periods(S);
+  const ps = M.months(S);
   if (!ps.length || !S.tx.length) return h + `<div class="empty"><span class="ic" style="--c:${BLUE}">${icon("pie")}</span><h3>Pas encore de stats</h3><p>Importe tes relevés : l’app repère ta paie, tes charges fixes et tes habitudes.</p></div>` + tools();
   return h + (ui.statsView === "budget" ? statsBudget(ps) : statsTrends());
 }
 
 function statsBudget(ps) {
-  if (ui.pIdx == null || ui.pIdx >= ps.length) { const cur = M.currentPeriod(S); ui.pIdx = Math.max(0, ps.findIndex((p) => p.id === cur.id)); }
+  if (ui.pIdx == null || ui.pIdx >= ps.length) { const cur = M.currentMonth(S); ui.pIdx = Math.max(0, ps.findIndex((p) => p.id === cur.id)); }
   const p = ps[ui.pIdx], b = M.budget(S, p);
-  let h = `<div class="stepper"><button class="iconbtn" data-a="period" data-k="-1" ${ui.pIdx ? "" : "disabled style='opacity:.3'"} aria-label="Période précédente">${icon("chevl", 18, 2.6)}</button>
+  let h = `<div class="stepper"><button class="iconbtn" data-a="period" data-k="-1" ${ui.pIdx ? "" : "disabled style='opacity:.3'"} aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button>
     <div class="ttl">${esc(p.title)}<div class="s">du ${longDate(p.start)} au ${longDate(p.end)}</div></div>
-    <button class="iconbtn" data-a="period" data-k="1" ${ui.pIdx < ps.length - 1 ? "" : "disabled style='opacity:.3'"} aria-label="Période suivante">${icon("chev", 18, 2.6)}</button></div>`;
+    <button class="iconbtn" data-a="period" data-k="1" ${ui.pIdx < ps.length - 1 ? "" : "disabled style='opacity:.3'"} aria-label="Mois suivant">${icon("chev", 18, 2.6)}</button></div>`;
   const t = b.totals;
   const parts = b.rows.filter((r) => r.spent > 0).map((r) => ({ v: r.spent, color: r.color, name: r.name }));
   const top = parts.slice(0, 4), rest = parts.slice(4).reduce((s, x) => s + x.v, 0);
@@ -256,7 +256,7 @@ function statsBudget(ps) {
       <div class="main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(r.name)}</span>
       <span class="num" style="font-size:15px;font-weight:600">${eur0(r.spent)}${r.budget ? `<span class="muted" style="font-weight:400"> / ${eur0(r.budget)}</span>` : ""}</span></div>
       ${r.budget ? `<div style="margin:6px 0 3px">${bar(ratio, budgetColor(ratio, prog), prog)}</div>` : ""}<div class="s ${r.budget && ratio > 1 ? "bad" : ""}">${left}</div></div></button>`;
-  }).join("") : `<div class="row muted">Aucune dépense sur cette période.</div>`, { foot: "Le trait sur les barres montre où tu en es dans la période." });
+  }).join("") : `<div class="row muted">Aucune dépense ce mois-ci.</div>`, { foot: "Le trait sur les barres montre où tu en es dans le mois." });
   const sal = M.salaryInfo(S);
   const rec = M.recurring(S).filter((r) => !(r.pos && sal.kw && norm(r.label).includes(norm(sal.kw))));
   if (rec.length) {
@@ -468,7 +468,7 @@ function pageSettings() {
 function pageCats() {
   let h = titlebar("Catégories", { back: "Réglages", acts: plusBtn("catEdit", "Nouvelle catégorie") });
   h += section("", S.categories.map((c) => `<button class="row ind" data-a="catEdit" data-id="${c.id}">${ic(c)}<div class="main"><div class="t">${esc(c.name)}</div>
-    <div class="s">${c.budget ? "Budget " + eur0(c.budget) + " par période" : "Pas de budget"}</div></div>${chev}</button>`).join(""));
+    <div class="s">${c.budget ? "Budget " + eur0(c.budget) + " par mois" : "Pas de budget"}</div></div>${chev}</button>`).join(""));
   return h;
 }
 
@@ -500,7 +500,7 @@ function pagePrimes() {
 function pageBilans() {
   let h = titlebar("Bilans", { back: "Retour" });
   const past = M.pastPeriods(S, 12).reverse();
-  if (!past.length) return h + `<div class="empty"><p>Le premier bilan arrivera à ta prochaine paie.</p></div>`;
+  if (!past.length) return h + `<div class="empty"><p>Le premier bilan arrivera à la fin du mois.</p></div>`;
   h += section("", past.map((p) => `<button class="row" data-a="bilan" data-k="${p.id}"><div class="main"><div class="t">${esc(p.title)}</div><div class="s num">${eur0(p.t.out)} dépensés · ${signedEur(p.t.inc - p.t.out, 0)}</div></div>${chev}</button>`).join(""));
   return h;
 }
@@ -1034,11 +1034,11 @@ A.delCat = (d) => {
 
 function catBudgetSheet(id) {
   const c = cat(id);
-  const p = M.periods(S)[ui.pIdx];
+  const p = M.months(S)[ui.pIdx];
   const ops = M.periodOps(S, p).filter((t) => t.c === id).sort((a, b) => (a.d < b.d ? 1 : -1));
-  const sh = openSheet(c.name, section("Budget par période", `<div class="field"><label>Montant</label><input name="b" type="text" inputmode="decimal" placeholder="aucun" value="${c.budget || ""}"><span class="muted">€</span></div>`)
+  const sh = openSheet(c.name, section("Budget par mois", `<div class="field"><label>Montant</label><input name="b" type="text" inputmode="decimal" placeholder="aucun" value="${c.budget || ""}"><span class="muted">€</span></div>`)
     + `<div class="section"><button class="btn tinted" data-a="catEdit" data-id="${id}">Icône, couleur et nom</button></div>`
-    + (ops.length ? section("Opérations de la période", ops.map(txRow).join("")) : ""), {
+    + (ops.length ? section("Opérations du mois", ops.map(txRow).join("")) : ""), {
     done: () => { const cc = S.categories.find((x) => x.id === id); cc.budget = Math.abs(num(sheetVal("b", sh))); commit(); },
   });
 }
@@ -1332,7 +1332,7 @@ function simSheet() {
 A.simTab = (d, el) => { const sh = el.closest(".sheet"); sh.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b === el)); sh.querySelectorAll("[data-sim]").forEach((x) => x.classList.toggle("hidden", x.dataset.sim !== d.k)); };
 
 function bilanSheet(pid) {
-  const p = M.periods(S).find((x) => x.id === pid);
+  const p = M.months(S).find((x) => x.id === pid);
   if (!p) return;
   const b = M.bilan(S, p);
   const goals = S.goals.slice(0, 3).map((g) => { const st = M.goalStatus(g); return `<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:15px;margin-bottom:6px"><span>${esc(g.name)}</span><span class="num muted">${Math.round(st.pct * 100)} %</span></div>${bar(st.pct, g.color || INDIGO)}</div>`; }).join("");
