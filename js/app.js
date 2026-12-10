@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.52";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.53";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1579,7 +1579,7 @@ function screenSMois() {
   const row = (k, t, s, v, opt = "") => `<button class="row" data-a="sVal" data-k="${k}" ${opt}><div class="main"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div><div class="v ${v == null ? "warn" : ""}">${v == null ? "à indiquer" : eur(v)}</div>${chev}</button>`;
   const rent = section("Rentrées", row("salary", "Salaire", `${r.salaryOverride ? "changé ce mois-ci" : "fixe"}${(r.salaryOverride ? (M.simpleState(S).months[m] || {}).salaryBrut : M.simpleState(S).salaryBrut) ? ` · ${eur((r.salaryOverride ? M.simpleState(S).months[m] : M.simpleState(S)).salaryBrut)} brut` : ""}`, r.salary)
     + (S.features.primes ? row("prime", deMois(shiftMonth(m, -1), "Prime"), r.primeSet && (M.simpleState(S).months[m] || {}).primeBrut ? `${eur(M.simpleState(S).months[m].primeBrut)} brut · net calculé` : "montant brut", r.primeSet ? r.prime : null) : "")
-    + row("caf", "CAF", r.cafSet ? (r.cafFrom === m ? "gardée 3 mois" : `reprise de ${monthLabel(r.cafFrom).split(" ")[0].toLowerCase()}`) : "prime d’activité, tous les 3 mois", r.cafSet ? r.caf : null)
+    + row("caf", "CAF", r.cafSet ? (r.cafFrom === m ? "gardée jusqu’au prochain trimestre" : `reprise de ${monthLabel(r.cafFrom).split(" ")[0].toLowerCase()}`) : "prime d’activité, tous les 3 mois", r.cafSet ? r.caf : null)
     + r.incMonthly.map((x) => `<button class="row" data-a="sInc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">tous les mois</div></div><div class="v pos">${eur(x.amount)}</div>${chev}</button>`).join("")
     + M.simpleState(S).incomes.filter((x) => ((M.simpleState(S).months[m] || {}).incOff || []).includes(x.id)).map((x) => `<button class="row" data-a="sIncOn" data-id="${x.id}" style="opacity:.55"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">pas ce mois-ci · toucher pour la remettre</div></div><div class="v">${eur(x.amount)}</div></button>`).join("")
     + r.inc.map((x) => `<button class="row" data-a="sLine" data-k="inc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v pos">${eur(x.a)}</div>${chev}</button>`).join("")
@@ -1600,7 +1600,8 @@ A.sVal = (d) => {
   const m = ui.sMonth || curMonth(), r = M.simpleMonth(S, m), sp = M.simpleState(S), k = d.k;
   const T = { salary: "Salaire", prime: "Primes", caf: "CAF", save: "Épargne" }[k];
   const cur = { salary: r.salary, prime: r.primeSet ? r.prime : "", caf: r.cafSet ? r.caf : "", save: r.save }[k];
-  const cafNote = k === "caf" ? `<p class="foot" style="margin:0 20px">Prime d’activité : le montant est repris les 2 mois suivants. Change-le ici à ta prochaine déclaration.</p>` : "";
+  const cafNote = k === "caf" ? section("", `<div class="field"><label>1er versement</label><input name="cafStart" type="month" value="${sp.cafStart || ""}"></div>`,
+    { foot: `Prime d’activité : le montant est repris jusqu’au trimestre suivant${sp.cafStart ? ` (${[0, 3, 6, 9].map((i) => monthLabel(shiftMonth(sp.cafStart, i)).split(" ")[0].toLowerCase()).join(", ")}…)` : ""}. Ces mois-là, l’app te redemande le montant.` }) : "";
   const all = k === "salary" || k === "save";
   const sh = openSheet(T + " · " + monthLabel(m).split(" ")[0].toLowerCase(), amountField(cur === "" ? "" : String(cur).replace(".", ","))
     + (all ? section("", `<label class="row"><div class="main"><div class="t">Tous les mois</div><div class="s">${k === "salary" ? "Ton salaire fixe change" : "Le même montant chaque mois"}</div></div><span class="switch"><input type="checkbox" name="all" ${k === "save" || !r.salaryOverride ? "checked" : ""}><i></i></span></label>`) : "")
@@ -1609,6 +1610,7 @@ A.sVal = (d) => {
       const v = Math.abs(num(sheetVal("a", sh))), o = sm(m);
       const allOn = sh.querySelector('[name="all"]')?.checked;
       if (all && allOn) { sp[k] = v; delete o[k]; } else o[k] = v;
+      if (k === "caf") { const st = sheetVal("cafStart", sh); if (/^\d{4}-\d{2}$/.test(st)) sp.cafStart = st; }
       commit("Enregistré");
     },
   });
@@ -1892,6 +1894,12 @@ function migrate(s) {
     const st = { rules: add.map(([kw, cat]) => ({ kw, cat })), categories: s.categories };
     for (const t of s.tx || []) { if (t.m) continue; const c = M.categorize(st, t.l, t.a); if (add.some(([, k]) => k === c) && c !== t.c) t.c = c; }
     s.mig047 = 1;
+  }
+  if (!s.mig053) {
+    // 0.53 : CAF (prime d'activité) versée par trimestre depuis novembre 2026 → à redemander en février, mai, août…
+    const sp = M.simpleState(s);
+    if (!sp.cafStart) sp.cafStart = "2026-11";
+    s.mig053 = 1;
   }
   if (!s.mig052) {
     // 0.52 : les changes en dollars restent hors dépenses, même classés à la main

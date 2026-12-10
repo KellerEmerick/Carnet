@@ -700,7 +700,11 @@ export function simpleMonth(state, m) {
   // CAF (prime d'activité) : déclarée tous les 3 mois, le même montant revient 3 mois de suite
   let caf = 0, cafSet = d.caf != null, cafFrom = d.caf != null ? m : null;
   if (cafSet) caf = Number(d.caf) || 0;
-  else for (let i = 1; i <= 2; i++) { const pm = shiftMonth(m, -i), x = sp.months[pm]; if (x && x.caf != null) { caf = Number(x.caf) || 0; cafSet = true; cafFrom = pm; break; } }
+  else {
+    // versée par trimestre : on reprend le montant tant qu'on est dans le même trimestre (à partir de cafStart, ex. nov. → févr. → mai…)
+    const back = sp.cafStart ? ((((+m.slice(0, 4) - +sp.cafStart.slice(0, 4)) * 12 + (+m.slice(5, 7) - +sp.cafStart.slice(5, 7))) % 3) + 3) % 3 : 2;
+    for (let i = 1; i <= back; i++) { const pm = shiftMonth(m, -i), x = sp.months[pm]; if (x && x.caf != null) { caf = Number(x.caf) || 0; cafSet = true; cafFrom = pm; break; } }
+  }
   const inc = d.inc || [], exp = d.exp || [];
   const off = d.incOff || [];
   const incMonthly = sp.incomes.filter((x) => !off.includes(x.id) && (!x.from || x.from <= m));

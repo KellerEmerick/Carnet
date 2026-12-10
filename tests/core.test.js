@@ -347,3 +347,15 @@ test("versement automatique mensuel sur un livret", async () => {
   assert.equal(M.balanceAt(st, acc, "2027-01-05"), 370);
   assert.equal(M.balanceAt(st, acc, "2027-03-10"), 430);
 });
+
+test("mode simple : CAF par trimestre depuis novembre", () => {
+  const s = emptyState();
+  const sp = M.simpleState(s);
+  sp.cafStart = "2026-11";
+  sp.months["2026-12"] = { caf: 150 }; // saisie en décembre
+  assert.equal(M.simpleMonth(s, "2027-01").caf, 150);
+  assert.equal(M.simpleMonth(s, "2027-02").cafSet, false); // février : à indiquer
+  sp.months["2027-02"] = { caf: 90 };
+  assert.equal(M.simpleMonth(s, "2027-04").caf, 90);
+  assert.equal(M.simpleMonth(s, "2027-05").cafSet, false);
+});
