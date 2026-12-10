@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.82 | 10 déc. 2026 | Gros montants plus gras (Il te reste, totaux, saisie). |
 | 0.81 | 10 déc. 2026 | Le petit message « Enregistré » ne dépasse plus sous la barre d’onglets. |
 | 0.80 | 10 déc. 2026 | Profil Anaïs : plus de primes ni de bourse (bouton Actions, cours, stats). |
 | 0.79 | 10 déc. 2026 | Budget courses du joint modifiable (toucher le montant) et remis à 300 € |

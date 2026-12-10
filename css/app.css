@@ -103,7 +103,7 @@ button.row:active { background: var(--fill); }
 /* ---------- carte principale ---------- */
 .hero { background: var(--card); border-radius: var(--r-hero); padding: 22px 22px 16px; margin: 0 16px 18px; }
 .hero .lbl { font-size: 15px; font-weight: 500; color: var(--ink2); }
-.hero .big { font: 700 56px/1.05 var(--rounded); letter-spacing: -1.2px; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+.hero .big { font: 800 56px/1.05 var(--rounded); letter-spacing: -1.2px; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
 .hero .per { font-size: 15px; color: var(--ink2); }
 .hero .per b { color: var(--ink); font-weight: 600; }
 .hero .lines { margin-top: 16px; }
@@ -135,7 +135,7 @@ button.row:active { background: var(--fill); }
   -webkit-appearance: none; appearance: none; }
 .field select { color: var(--accent); text-align-last: right; }
 .field input::placeholder { color: var(--ink3); }
-.amount-input { text-align: center; font: 700 52px/1.1 var(--rounded); letter-spacing: -1px; border: 0; background: none; width: 100%; outline: none; padding: 10px 0;
+.amount-input { text-align: center; font: 800 52px/1.1 var(--rounded); letter-spacing: -1px; border: 0; background: none; width: 100%; outline: none; padding: 10px 0;
   font-variant-numeric: tabular-nums; }
 .amount-input::placeholder { color: var(--ink3); }
 .search { margin: 0 16px 14px; display: flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 22px; padding: 0 14px; height: 44px; color: var(--ink2); }
@@ -219,7 +219,7 @@ button.hc { transition: transform .3s var(--spring); }
 .kpi small { font: 500 15px var(--font); color: var(--ink2); letter-spacing: 0; margin-left: 3px; }
 .sum { margin: 0 20px 18px; }
 .sum .lbl { font-size: 15px; font-weight: 600; color: var(--ink2); }
-.sum .big { font: 700 44px/1.1 var(--rounded); letter-spacing: -1px; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.sum .big { font: 800 44px/1.1 var(--rounded); letter-spacing: -1px; margin: 2px 0; font-variant-numeric: tabular-nums; }
 .sum .per { font-size: 15px; color: var(--ink2); }
 .sum .per b { color: var(--ink); font-weight: 600; }
 .pre { font-size: 15px; font-weight: 500; color: var(--ink2); margin: 0 20px 1px; }
