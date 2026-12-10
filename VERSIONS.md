@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.58 | 10 déc. 2026 | Stats : le crédit immo affiche la mensualité actuelle (fixe), plus une moyenne faussée par les débuts du prêt. |
 | 0.57 | 10 déc. 2026 | Mon mois : charges fixes et épargne en petit (🔒 Fixe chaque mois). |
 | 0.56 | 10 déc. 2026 | Compte joint : choix du mois en haut, puis le reste, les courses du mois, et les versements en dernier. |
 | 0.55 | 10 déc. 2026 | Mon mois : un seul bouton pour ajouter une dépense (le + flottant est retiré). Sorties séparées : « Fixe chaque mois » (charges, épargne) en haut, puis « Prévu ce mois-ci ». |

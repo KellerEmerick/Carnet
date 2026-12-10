@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.57";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.58";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -281,13 +281,16 @@ function statsTrends() {
     <div class="mini"><span class="n">CAF et autres aides</span><span class="a">${eur0(tr.incBy.aides)}</span></div>
     ${tr.incBy.autre >= 1 ? `<div class="mini"><span class="n">Autres rentrées</span><span class="a">${eur0(tr.incBy.autre)}</span></div>` : ""}`);
   // catégories : moyenne par mois, part des dépenses, dernier mois vs moyenne
-  if (tr.cats.length) {
-    const tot = tr.cats.reduce((x, c) => x + c.avg, 0) || 1, mx = tr.cats[0].avg || 1;
-    h += section(`Par catégorie · moyenne par mois`, tr.cats.slice(0, 8).map((x) => {
-      const c = cat(x.c), lv = last ? Math.max(0, last.t.byCat[x.c] || 0) : 0, d = N > 1 && x.avg > 0 && lv > 0 ? Math.round(((lv - x.avg) / x.avg) * 100) : null;
+  // le prêt est fixe : on montre la mensualité actuelle (dernier mois), pas une moyenne faussée par les débuts du prêt
+  const lastCredit = last ? Math.max(0, last.t.byCat.credit || 0) : 0;
+  const cats = tr.cats.map((x) => (x.c === "credit" && lastCredit ? { ...x, avg: lastCredit, fixed: true } : x)).sort((u, v) => v.avg - u.avg);
+  if (cats.length) {
+    const tot = cats.reduce((x, c) => x + c.avg, 0) || 1, mx = cats[0].avg || 1;
+    h += section(`Par catégorie · moyenne par mois`, cats.slice(0, 8).map((x) => {
+      const c = cat(x.c), lv = last ? Math.max(0, last.t.byCat[x.c] || 0) : 0, d = !x.fixed && N > 1 && x.avg > 0 && lv > 0 ? Math.round(((lv - x.avg) / x.avg) * 100) : null;
       return `<div class="row ind">${ic(c)}<div class="main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(c.name)}</span><span class="num" style="font-size:15px;font-weight:600">${eur0(x.avg)}</span></div>
         <div style="margin:6px 0 3px">${bar(x.avg / mx, c.color)}</div>
-        <div class="s" style="display:flex;justify-content:space-between"><span>${Math.round((x.avg / tot) * 100)} % de tes dépenses</span>${d != null && d !== 0 ? `<b style="color:${d > 0 ? RED : GREEN}">${esc(last.short)} ${d > 0 ? "↑" : "↓"} ${Math.abs(d)} %</b>` : ""}</div></div></div>`;
+        <div class="s" style="display:flex;justify-content:space-between"><span>${x.fixed ? "fixe · " : ""}${Math.round((x.avg / tot) * 100)} % de tes dépenses</span>${d != null && d !== 0 ? `<b style="color:${d > 0 ? RED : GREEN}">${esc(last.short)} ${d > 0 ? "↑" : "↓"} ${Math.abs(d)} %</b>` : ""}</div></div></div>`;
     }).join(""), { foot: N > 1 ? "La flèche compare le dernier mois à ta moyenne." : "" });
   }
   const mers = tr.merchants.filter((x) => x.c !== "versjoint");
