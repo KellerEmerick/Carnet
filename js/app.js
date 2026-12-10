@@ -5,7 +5,7 @@ import {
 } from "./util.js";
 import { PROFILES, ACCOUNT_TYPES, defaultCategories } from "./defaults.js";
 import { readBankFile, parseAmount } from "./parse.js";
-import { analyse } from "./importer.js";
+import { analyse, diagnose } from "./importer.js";
 import * as M from "./model.js";
 import * as Store from "./store.js";
 import { parseApplePay, searchSymbol, fetchPrice } from "./extras.js";
@@ -13,11 +13,11 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.15";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.16";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
-const ui = { tab: "home", page: null, q: "", acc: "all", pIdx: null, jMonth: null, statsView: "budget", opsLimit: 150 };
+const ui = { tab: "home", page: null, q: "", acc: "all", pIdx: null, jMonth: null, statsView: "budget", opsLimit: 150, diag: [] };
 const app = document.getElementById("app");
 
 // ------------------------------------------------------------------ petits morceaux
@@ -684,22 +684,32 @@ const A = {
     if (sh._quick) setTimeout(() => sh._quick(d.id), 180);
   },
   classify: () => classifySheet(),
+  copyDiag: async () => {
+    const txt = `${APP_NAME} ${VERSION}\n` + (ui.diag || []).join("\n\n");
+    try { await navigator.clipboard.writeText(txt); toast("Diagnostic copié : colle-le dans ta conversation avec Claude"); }
+    catch { openSheet("Diagnostic", `<div class="section"><div class="group" style="padding:12px"><textarea readonly style="width:100%;height:50vh;font:11px ui-monospace,monospace;background:none;color:inherit;border:0">${esc(txt)}</textarea></div></div><p class="foot">Sélectionne tout, copie, et colle-le dans ta conversation avec Claude.</p>`, { stack: true }); }
+  },
 
   import: async () => {
     // pas de filtre : sur iPhone, un filtre trop strict grise certains fichiers (CSV Revolut…)
     const files = await pickFile("", true);
     if (!files.length) return;
     toast(files.length > 1 ? `Lecture de ${files.length} fichiers…` : "Lecture du fichier…");
+    ui.diag = [];
     const found = [], errors = [];
     for (const f of files) {
       try {
         const buf = await f.arrayBuffer();
-        const res = isPdf(buf) ? await readPdf(buf, f.name) : analyse(await readBankFile(buf, f.name), f.name);
+        if (isPdf(buf)) { for (const r of await readPdf(buf, f.name)) found.push({ file: f.name, res: r }); continue; }
+        const sheets = await readBankFile(buf, f.name);
+        let res = [];
+        try { res = analyse(sheets, f.name); } catch (e) { ui.diag.push(diagnose(sheets, f.name)); throw e; }
+        ui.diag.push(diagnose(sheets, f.name, res));
         for (const r of res) found.push({ file: f.name, res: r });
       }
       catch (e) { errors.push(f.name + " : " + ((e && e.message) || String(e))); }
     }
-    if (!found.length) { openSheet("Import impossible", section("", errors.map((e) => `<div class="row" style="user-select:text;-webkit-user-select:text">${esc(e)}</div>`).join(""), { foot: `Fais une capture de cet écran et envoie-la à Claude. · ${APP_NAME} ${VERSION}` })); return; }
+    if (!found.length) { openSheet("Import impossible", section("", errors.map((e) => `<div class="row" style="user-select:text;-webkit-user-select:text">${esc(e)}</div>`).join(""), { foot: `Fais une capture de cet écran et envoie-la à Claude. · ${APP_NAME} ${VERSION}` }) + (ui.diag.length ? `<div class="section"><button class="btn tinted" data-a="copyDiag">Copier le diagnostic pour Claude</button></div>` : "")); return; }
     importSheet(found, errors);
   },
   tx: (d) => txSheet(S.tx.find((t) => t.id === d.id)),
@@ -789,7 +799,7 @@ function importSheet(found, errors) {
   const body = `<div style="height:6px"></div>` + items.map((it, i) => {
     const ds = it.res.tx.map((t) => t.d).sort();
     return `<div class="section"><div class="section-h"><span class="cap">${esc(it.file)}</span></div><div class="group">
-      <div class="row"><div class="main"><div class="t">${ds.length ? plural(it.res.tx.length, "opération") : "Aucune opération"}${it.res.balance ? ` · solde ${eur(it.res.balance.bal)}` : ""}</div><div class="s">${ds.length ? `du ${fmtDate(ds[0])} au ${fmtDate(ds[ds.length - 1])}` : "seulement le solde"}${it.res.bank ? " · " + esc(it.res.bank) : ""}${it.res.sheet && it.res.sheet !== "PDF" && !/\.(csv|txt)$/i.test(it.res.sheet) ? " · " + esc(it.res.sheet) : ""}</div></div>
+      <div class="row"><div class="main"><div class="t">${ds.length ? plural(it.res.tx.length, "opération") : "Aucune opération"}${it.res.balance ? ` · solde ${eur(it.res.balance.bal)}` : ""}</div><div class="s">${ds.length ? `du ${fmtDate(ds[0])} au ${fmtDate(ds[ds.length - 1])}` : "seulement le solde"}${it.res.skipped > 3 ? ` · ${it.res.skipped} lignes non lues` : ""}${it.res.bank ? " · " + esc(it.res.bank) : ""}${it.res.sheet && it.res.sheet !== "PDF" && !/\.(csv|txt)$/i.test(it.res.sheet) ? " · " + esc(it.res.sheet) : ""}</div></div>
       ${it.acc !== "new" ? icon("check", 20, 2.6, GREEN) : ""}</div>
       <div class="field"><label>Compte</label><select data-imp="${i}" data-k="acc">${accOpts(it.acc)}</select></div>
       <div class="${it.acc === "new" ? "" : "hidden"}" data-new="${i}">
@@ -797,6 +807,7 @@ function importSheet(found, errors) {
         <div class="field"><label>Type</label><select data-imp="${i}" data-k="type">${["courant", "joint", "livret"].map((t) => `<option value="${t}" ${t === it.type ? "selected" : ""}>${ACCOUNT_TYPES[t].label}</option>`).join("")}</select></div>
       </div></div></div>`;
   }).join("") + (errors.length ? section("Fichiers non lus", errors.map((e) => `<div class="row s">${esc(e)}</div>`).join("")) : "")
+    + (ui.diag.length ? `<div class="section"><button class="btn tinted" data-a="copyDiag">Il manque des opérations ? Copier le diagnostic pour Claude</button></div>` : "")
     + `<p class="foot" style="margin-bottom:16px">Comptes déjà vus reconnus tout seuls. Doublons ignorés. Les virements entre tes comptes ne comptent pas comme des dépenses.</p>`;
   const sh = openSheet(plural(items.length, "relevé", "relevés"), body, {
     doneLabel: "Importer",

@@ -111,14 +111,22 @@ export function analyse(sheets, fileName = "") {
   for (const sh of sheets) {
     const ctx = sh.rows.slice(0, 15).map((r) => r.join(" ")).join(" ");
     const blocks = splitBlocks(sh.rows);
+    let part = [];
     if (blocks.length > 1) {
       // relevé en plusieurs parties (Revolut : récapitulatif, infos du compte, puis les opérations…)
       for (const b of blocks) {
         if (/ATTENTE|PENDING|EN COURS/.test(norm(b.title))) continue;
         const r = analyseSheet(b.rows, fileName, b.title || sh.name, false, ctx);
-        if (r && r.tx.length) results.push(r);
+        if (r && r.tx.length) part.push(r);
       }
-      if (results.length) continue;
+      // un seul fichier = un seul compte courant : on recolle les morceaux (périodes, années…)
+      const cur = part.filter((r) => r.type === "courant");
+      if (cur.length > 1) {
+        const m = mergeParts(cur);
+        part = [m, ...part.filter((r) => r.type !== "courant")];
+      }
+      results.push(...part);
+      if (part.length) continue;
     }
     let r = analyseSheet(sh.rows, fileName, sh.name);
     if (!r || !r.tx.length) r = analyseSheet(sh.rows, fileName, sh.name, true) || r;
@@ -132,6 +140,22 @@ export function analyse(sheets, fileName = "") {
     throw new Error(`Je n’ai trouvé aucune opération dans « ${fileName} ». (${sh.rows.length} lignes, ${cols} colonnes${heads.length ? " · " + heads.join(" | ") : ""})`);
   }
   return results;
+}
+
+function mergeParts(list) {
+  const key = (t) => `${t.d}|${t.a}|${t.l}`;
+  const best = new Map(); // même opération présente dans 2 morceaux : on la garde une fois
+  for (const r of list) {
+    const n = new Map();
+    for (const t of r.tx) { const k = key(t); n.set(k, (n.get(k) || []).concat(t)); }
+    for (const [k, arr] of n) if (!best.has(k) || best.get(k).length < arr.length) best.set(k, arr);
+  }
+  const tx = [...best.values()].flat().sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  const last = (r) => r.tx.reduce((m, t) => (t.d > m ? t.d : m), "");
+  const bd = (r) => r.balance.date || last(r);
+  const withBal = list.filter((r) => r.balance != null).sort((a, b) => (bd(a) < bd(b) ? 1 : -1));
+  const first = list[0];
+  return { ...first, tx, balance: withBal.length ? withBal[0].balance : null, skipped: list.reduce((s, r) => s + r.skipped, 0), sheet: first.sheet, diag: { ...first.diag, parts: list.length } };
 }
 
 /** Découpe une feuille là où commence un tableau d'opérations (une ligne d'en-tête avec une colonne « date »). */
@@ -158,6 +182,7 @@ function analyseSheet(rows, fileName, sheetName, guess = false, ctx = "") {
   const bank = detectBank(heads, norm(top + " " + fileName));
   const tx = [];
   let skipped = 0, balance = null;
+  const why = { date: 0, montant: 0, "libellé": 0, "état": 0, produit: 0 };
   for (const r of rows.slice(h + 1)) {
     const label = [r[mp.l1], mp.l2 >= 0 ? r[mp.l2] : ""].map((x) => String(x ?? "").trim()).filter(Boolean).join(" · ")
       .replace(/\s+/g, " ");
@@ -176,9 +201,9 @@ function analyseSheet(rows, fileName, sheetName, guess = false, ctx = "") {
       if (nums.length && END_BAL_RE.test(norm(r.join(" ")))) balance = { date: typeof dd === "string" && dd.includes("/") ? parseDate(dd) : dd || null, bal: nums[nums.length - 1] };
       continue;
     }
-    if (!d || isNaN(a) || !label) { skipped++; continue; }
-    if (mp.state >= 0 && r[mp.state] && !/COMPLETED|TERMIN|EFFECTU/.test(norm(r[mp.state]))) { skipped++; continue; }
-    if (mp.product >= 0 && /SAVINGS|EPARGNE|COFFRE|POCKET/.test(norm(r[mp.product]))) { skipped++; continue; }
+    if (!d || isNaN(a) || !label) { skipped++; why[!d ? "date" : isNaN(a) ? "montant" : "libellé"]++; continue; }
+    if (mp.state >= 0 && r[mp.state] && !/COMPLETED|TERMIN|EFFECTU/.test(norm(r[mp.state]))) { skipped++; why.état++; continue; }
+    if (mp.product >= 0 && /SAVINGS|EPARGNE|COFFRE|POCKET/.test(norm(r[mp.product]))) { skipped++; why.produit++; continue; }
     if (mp.fee >= 0) { const f = parseAmount(r[mp.fee]); if (!isNaN(f) && f) a -= Math.abs(f); }
     if (Math.abs(a) < 0.005) { skipped++; continue; }
     const bankCat = mp.cat >= 0 ? String(r[mp.cat] ?? "") : "";
@@ -190,14 +215,49 @@ function analyseSheet(rows, fileName, sheetName, guess = false, ctx = "") {
     : /^(LIVRET|LEP|LDDS|PEL|CEL|ASSURANCE VIE|PEA|EPARGNE)\b/.test(norm(sheetName));
   const ident = savTitle ? "" : detectIdent(top, fileName);
   const isSav = savTitle || (!ctx && /LIVRET|LDDS|\bLEP\b/.test(norm(top)));
-  return { bank, ident, type: isSav ? "livret" : "courant", tx, balance, skipped, sheet: sheetName };
+  return { bank, ident, type: isSav ? "livret" : "courant", tx, balance, skipped, sheet: sheetName, diag: { header: h, heads, map: mp, why, rows: rows.length } };
 }
 
 function latestBalance(rows, h, mp) {
   let best = null;
   for (const r of rows.slice(h + 1)) {
+    if (r[mp.bal] === "" || r[mp.bal] == null) continue;
     const d = parseDate(r[mp.d]), b = parseAmount(r[mp.bal]);
     if (d && !isNaN(b) && (!best || d >= best.date)) best = { date: d, bal: b };
   }
   return best;
+}
+
+// ================================================================ diagnostic (sans données personnelles)
+const KEEP_WORD = /^(janv|fevr|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|eur|usd|gbp|completed|pending|reverted|declined|termine|en|attente|card|payment|transfer|topup|exchange|cb|vir|prlv|carte|virement|paiement|recharge|current|savings|courant|epargne|releve|transactions?|compte|personnel|coffre|du|au|de|des|solde|ouverture|cloture|recapitulatif|sortants?|entrants?|commission|frais)\.?$/i;
+function maskCell(c) {
+  if (c == null || c === "") return "";
+  const s = String(c);
+  return s.replace(/\p{L}+\.?/gu, (w) => (KEEP_WORD.test(w.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) ? w : w[0] === w[0].toUpperCase() ? "Xx" : "xx"))
+    .replace(/\d/g, "9").slice(0, 40);
+}
+/** Structure du fichier pour comprendre un import raté : lignes d'en-tête en clair, lignes de données masquées. */
+export function diagnose(sheets, fileName, results = []) {
+  const out = [`Fichier : ${String(fileName).replace(/^[0-9A-F-]{20,}/i, "…")} · ${sheets.length} feuille(s)`];
+  for (const sh of sheets) {
+    const rows = sh.rows;
+    out.push(`— Feuille « ${maskCell(sh.name)} » : ${rows.length} lignes, jusqu’à ${Math.max(0, ...rows.map((r) => r.length))} colonnes`);
+    const isPlain = (r) => !r.some((c) => /\d/.test(String(c ?? "")));
+    const show = new Set();
+    rows.forEach((r, i) => { if (i < 25 || (isPlain(r) && r.some((c) => c !== ""))) { for (let k = i; k < Math.min(rows.length, i + (isPlain(r) ? 4 : 1)); k++) show.add(k); } });
+    for (let k = 0; k < 6; k++) show.add(Math.floor((rows.length * (k + 1)) / 7));
+    let last = -1, shown = 0;
+    for (const i of [...show].sort((a, b) => a - b)) {
+      if (shown > 160) { out.push("…"); break; }
+      if (i !== last + 1) out.push("   …");
+      const r = rows[i];
+      out.push(`${String(i + 1).padStart(5)}: ${r.map((c) => (isPlain(r) ? String(c ?? "").slice(0, 40) : maskCell(c))).join(" | ")}`);
+      last = i; shown++;
+    }
+  }
+  for (const r of results) {
+    const d = r.diag || {};
+    out.push(`→ partie « ${maskCell(r.sheet)} » : ${r.tx.length} opérations, ${r.skipped} lignes ignorées ${JSON.stringify(d.why || {})}, en-tête ligne ${d.header}, colonnes ${JSON.stringify(d.map ? { date: d.map.d, libellé: d.map.l1, montant: d.map.a, débit: d.map.deb, crédit: d.map.cre, solde: d.map.bal, mode: d.map.mode } : {})}`);
+  }
+  return out.join("\n");
 }

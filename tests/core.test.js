@@ -223,3 +223,13 @@ test("relevé Revolut en plusieurs parties (récapitulatif, infos, opérations, 
   assert.equal(r[0].balance.bal, 238.6);
   assert.equal(r[1].type, "livret");
 });
+
+test("Revolut : plusieurs périodes dans un fichier = un seul compte", async () => {
+  const b = fx("revolut-multi.csv");
+  const res = analyse(await readBankFile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), "x.csv"), "x.csv");
+  const cur = res.filter((r) => r.type === "courant");
+  assert.equal(cur.length, 1);
+  assert.equal(cur[0].tx.length, 5);
+  assert.equal(cur[0].balance.bal, 920);
+  assert.equal(res.filter((r) => r.type === "livret").length, 1);
+});
