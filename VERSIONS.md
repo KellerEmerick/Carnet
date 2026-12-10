@@ -1,0 +1,11 @@
+# Versions de Carnet
+
+Le numéro est affiché en bas du Résumé et dans Réglages.
+
+| Version | Date | Nouveautés |
+|---|---|---|
+| 0.7 | 10 déc. 2026 | Numéro de version affiché · question « banque principale » (au démarrage, sinon bandeau sur le Résumé, modifiable dans Réglages) · dépenses saisies et Apple Pay rangées sur le compte de la banque principale |
+| 0.6 | 10 déc. 2026 | Dépenses à classer : une question par commerçant inconnu, choix retenu pour la suite |
+| 0.5 | 10 déc. 2026 | Import des relevés PDF (Caisse d’Épargne, Revolut) · choix de fichier sans filtre sur iPhone |
+| 0.4 | 10 déc. 2026 | iPhone : le haut des fenêtres ne passe plus sous l’heure |
+| 0.3 | 10 déc. 2026 | Première version en ligne : design validé, stats, primes, mode discret, rappel d’import, bilan, objectifs, simulateur, étiquettes, remboursements, alertes abonnements |

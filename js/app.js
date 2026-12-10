@@ -12,7 +12,9 @@ import { parseApplePay, searchSymbol, fetchPrice } from "./extras.js";
 import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
-const APP_NAME = "Comptes";
+const APP_NAME = "Carnet";
+export const VERSION = "0.7";   // à augmenter à chaque mise à jour (et dans sw.js)
+const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
 const ui = { tab: "home", page: null, q: "", acc: "all", pIdx: null, jMonth: null, statsView: "budget", opsLimit: 150 };
@@ -101,7 +103,12 @@ function screenWelcome(step = 1) {
       <input id="pd" type="number" inputmode="numeric" min="1" max="31" value="${S.pay.day}" data-in="payDay"></div></div>
       <p class="foot">Si la paie arrive un peu avant (week-end), l’app prend la vraie date.</p></div>` : ""}
     ${S.pay.mode === "auto" ? `<p class="foot" style="margin:0 32px 24px;text-align:center">L’app repère ta paie dans tes relevés et devine la date de la suivante.</p>` : ""}
-    <div class="section"><button class="btn" data-a="finishWelcome">Commencer</button></div></div>`;
+    <div class="section"><button class="btn" data-a="welcomeBank">Continuer</button></div></div>`;
+}
+const bankList = (action) => `<div class="section"><div class="group">${BANKS.map((b) => `<button class="row" data-a="${action}" data-k="${esc(b)}"><div class="main"><div class="t">${esc(b)}</div></div>${S.mainBank === b ? icon("check", 20, 2.6, BLUE) : chev}</button>`).join("")}</div>
+  <p class="foot">Celle où arrive ta paie. L’app s’en sert pour ranger tes dépenses saisies à la main et pour t’expliquer comment récupérer tes relevés.</p></div>`;
+function screenWelcomeBank() {
+  return `<div class="welcome"><h1>Ta banque principale</h1><p>Où est ton compte courant ?</p>${bankList("pickBank")}</div>`;
 }
 
 // ------------------------------------------------------------------ Résumé
@@ -129,6 +136,7 @@ function screenHome() {
   // bandeaux
   const pb = M.pendingBilan(S);
   if (pb) h += banner(GREEN, "star", "Ta paie est arrivée", `Voir le bilan de ${pb.title.toLowerCase()}`, `data-a="bilan" data-k="${pb.id}"`);
+  if (!S.mainBank) h += banner(INDIGO, "bank", "Quelle est ta banque principale ?", "Celle où arrive ta paie", `data-a="askBank"`);
   const todo = M.toClassify(S);
   if (todo.length) { const n = todo.reduce((x, g) => x + g.n, 0); h += banner(BLUE, "tag", `${plural(n, "dépense", "dépenses")} à classer`, `${plural(todo.length, "commerçant inconnu", "commerçants inconnus")} · l’app retiendra ton choix`, `data-a="classify"`); }
   if (M.importDue(S)) h += banner(BLUE, "bell", "C’est le moment d’importer tes relevés", `Rappel du ${S.reminderDay} de chaque mois`, `data-a="import"`);
@@ -179,7 +187,8 @@ function screenHome() {
     <div class="s">Notés par le raccourci</div></div>${chev}</button>`);
   const last = S.accounts.map((a) => a.lastImport).filter(Boolean).sort().pop();
   h += `<div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer les relevés du mois</button>
-    ${last ? `<p class="foot" style="text-align:center">Opérations connues jusqu’au ${longDate(last, true)}</p>` : ""}</div>`;
+    ${last ? `<p class="foot" style="text-align:center">Opérations connues jusqu’au ${longDate(last, true)}</p>` : ""}</div>
+    <p class="foot" style="text-align:center;opacity:.7">${APP_NAME} · version ${VERSION}</p>`;
   return h;
 }
 
@@ -396,6 +405,7 @@ function screenPatrimoine() {
 function pageSettings() {
   let h = titlebar("Réglages", { back: "Retour" });
   h += section("Profil", `<div class="row"><div class="main">Profil</div><div class="v muted">${esc(me().name)}</div></div>`);
+  h += section("Banque principale", `<button class="row" data-a="askBank"><div class="main">Banque</div><div class="v muted">${esc(S.mainBank || "à choisir")}</div>${chev}</button>`);
   h += section("Paie", `<div class="field"><label for="pm">Calcul</label><select id="pm" data-in="payModeSel">
       ${[["fixe", "Date fixe"], ["auto", "Repérée dans le relevé"], ["mois", "Du 1er au 31"]].map(([k, l]) => `<option value="${k}" ${S.pay.mode === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     ${S.pay.mode === "fixe" ? `<div class="field"><label for="pd">Jour de paie</label><input id="pd" type="number" inputmode="numeric" min="1" max="31" value="${S.pay.day}" data-in="payDay"></div>` : ""}
@@ -422,7 +432,7 @@ function pageSettings() {
     <button class="row" data-a="backups"><div class="main">Copies automatiques</div>${chev}</button>`,
   { foot: "Tout est enregistré dans ce téléphone. Exporte une sauvegarde dans Fichiers → iCloud Drive après chaque import du mois." });
   h += section("", `<button class="row" data-a="wipe"><div class="main bad">Tout effacer</div></button>`);
-  h += `<p class="foot" style="text-align:center;margin-bottom:24px">${APP_NAME} · version 0.2</p>`;
+  h += `<p class="foot" style="text-align:center;margin-bottom:24px">${APP_NAME} · version ${VERSION}</p>`;
   return h;
 }
 
@@ -485,7 +495,7 @@ const tabs = () => ["home", "ops", "stats", "joint", ...(S.features.patrimoine ?
 function render() {
   document.body.classList.toggle("discret", !!S.privacy);
   if (!S.profile || ui.welcome) {
-    app.innerHTML = screenWelcome(ui.welcome || 1);
+    app.innerHTML = ui.welcome === 3 ? screenWelcomeBank() : screenWelcome(ui.welcome || 1);
     document.querySelector(".tabbar")?.remove();
     return;
   }
@@ -597,6 +607,10 @@ const A = {
   },
   payMode: (d) => { S.pay.mode = d.k; render(); },
   finishWelcome: () => { ui.welcome = null; Store.save(S); render(); },
+  welcomeBank: () => { ui.welcome = 3; render(); },
+  pickBank: (d) => { S.mainBank = d.k; ui.welcome = null; Store.save(S); render(); },
+  askBank: () => openSheet("Ta banque principale", bankList("setBank")),
+  setBank: (d) => { S.mainBank = d.k; closeAll(); commit("Banque principale : " + d.k); },
 
   pickCat: (d, el) => {
     el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el));
@@ -651,7 +665,7 @@ const A = {
     let n = 0;
     for (const it of items) {
       if (seen.has(it.key)) continue;
-      M.addManual(S, { d: it.d, l: it.l, a: it.a, c: it.c, src: "applepay" });
+      M.addManual(S, { d: it.d, l: it.l, a: it.a, c: it.c, src: "applepay", acc: mainAccId() || undefined });
       S.applePaySeen.push(it.key); n++;
     }
     S.applePaySeen = S.applePaySeen.slice(-2000);
@@ -769,11 +783,17 @@ A.delTx = (d) => {
 };
 A.reimbFromTx = (d) => { const t = S.tx.find((x) => x.id === d.id); reimbSheet(null, { l: prettyLabel(t.l), a: -t.a, d: t.d, c: t.c }, true); };
 
+/** Compte courant de la banque principale (s'il existe). */
+function mainAccId() {
+  const nb = norm(S.mainBank || "").replace(/[’']/g, " ");
+  const a = nb && S.accounts.find((x) => x.type === "courant" && norm((x.bank || "") + " " + x.name).replace(/[’']/g, " ").includes(nb));
+  return a ? a.id : "";
+}
 function expenseSheet() {
   const accs = S.accounts.filter((a) => a.type === "courant" || a.type === "joint");
   const sh = openSheet("Nouvelle dépense", amountField() + section("", `<div class="field"><label>Libellé</label><input name="l" placeholder="Ex. Boulangerie" autocapitalize="sentences"></div>
     <div class="field"><label>Date</label><input name="d" type="date" value="${todayStr()}"></div>
-    ${accs.length > 1 ? `<div class="field"><label>Compte</label><select name="acc">${accs.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></div>` : ""}
+    ${accs.length > 1 ? `<div class="field"><label>Compte</label><select name="acc">${accs.map((a) => `<option value="${a.id}" ${a.id === mainAccId() ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>` : ""}
     <div class="field"><label>Étiquettes</label><input name="tags" placeholder="facultatif" autocapitalize="off"></div>`)
     + `<div class="section"><div class="section-h"><span class="cap">Catégorie</span></div>${catGrid("", spendCats)}</div>`, {
     doneLabel: "Ajouter",
