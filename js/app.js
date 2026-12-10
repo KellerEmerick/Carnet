@@ -14,9 +14,9 @@ import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
 const appFoot = () => `<div class="appfoot"><img src="icons/icon-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.70";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.71";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
-const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
+const BLUE = "#12808E", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
 const ui = { tab: "home", page: null, q: "", acc: "all", pIdx: null, jMonth: null, statsView: "trends", opsLimit: 150, diag: [] };
 const app = document.getElementById("app");

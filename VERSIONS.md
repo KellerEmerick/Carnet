@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.71 | 10 déc. 2026 | Nouveau logo (deux maillons entrelacés, blanc et bleu pétrole sur fond sombre) et couleur pétrole dans toute l’app |
 | 0.70 | 10 déc. 2026 | Mot du jour retiré de Mon mois |
 | 0.69 | 10 déc. 2026 | Retour au logo d’origine (les 2 anneaux) |
 | 0.68 | 10 déc. 2026 | Nouveau logo (deux arcs qui tournent ensemble), petit mot du jour sur Mon mois, bonjour personnalisé, accueil revu |
