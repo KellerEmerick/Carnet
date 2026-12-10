@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.25";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.26";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -375,12 +375,12 @@ function screenPatrimoine() {
   let h = titlebar("Patrimoine", { acts: plusBtn("addAccount", "Ajouter un compte") + avatarBtn() });
   const hist = Object.entries(S.history || {}).sort();
   const prev = hist.length > 1 ? hist[hist.length - 2][1].net : null;
-  h += `<div class="sum" style="margin-bottom:8px"><div class="lbl">Patrimoine net</div><div class="big">${eur0(nw.net)}</div>
+  h += `<div class="sum" style="margin-bottom:8px"><div class="lbl">Mes économies</div><div class="big">${eur0(nw.net)}</div>
     <div class="per">${prev != null ? `<b class="num ${nw.net - prev >= 0 ? "pos" : "bad"}">${signedEur(nw.net - prev, 0)}</b> depuis ${monthLabel(hist[hist.length - 2][0]).toLowerCase()}` : "La courbe se construit mois après mois."}</div></div>`;
   if (hist.length > 1) h += `<div style="margin:0 16px 4px">${spark(hist.map(([, v]) => v.net), nw.net >= (prev || 0) ? GREEN : RED)}</div>
     <div style="display:flex;justify-content:space-between;margin:0 18px 18px" class="s">${[hist[0], hist[Math.floor(hist.length / 2)], hist[hist.length - 1]].map(([mm]) => `<span>${MONTHS_S[+mm.slice(5, 7) - 1]}</span>`).join("")}</div>`;
   else h += `<div style="height:10px"></div>`;
-  const groups = [["courant", "Comptes courants", "bank", BLUE], ["joint", "Compte joint", "cart", "#2DB24F"], ["livret", "Épargne", "coins", BLUE], ["especes", "Espèces", "cash", "#2DB24F"], ["invest", "Investissements", "in", GREEN], ["credit", "Immobilier et crédits", "key", "#34407A"]];
+  const groups = [["livret", "Épargne", "coins", BLUE], ["especes", "Espèces", "cash", "#2DB24F"], ["invest", "Investissements", "in", GREEN], ["credit", "Immobilier et crédits", "key", "#34407A"]];
   for (const [type, label, ico, color] of groups) {
     if (type === "credit" && !S.features.credit) continue;
     const rows = nw.rows.filter((r) => r.acc.type === type);
@@ -400,6 +400,9 @@ function screenPatrimoine() {
         <div class="v">${r.value == null ? `<span class="warn">à indiquer</span>` : eur0(r.value)}${extra}</div>${chev}</button>`;
     }).join(""), { action: `<span class="muted num" style="font-size:15px">${eur0(nw.by[type] || 0)}</span>` });
   }
+  h += `<div class="section"><button class="btn tinted" data-a="newPocket">${icon("cash", 20)} Nouvelle poche d’espèces</button></div>`;
+  const hid = S.accounts.filter((a) => a.hidden && !a.closed);
+  if (hid.length) h += `<p class="foot" style="margin:0 20px 18px">Pas comptés ici : ${hid.map((a) => esc(a.name)).join(", ")}. Réglages → Comptes pour les remettre.</p>`;
   if (S.positions.length) h += `<div class="section"><button class="btn tinted" data-a="refreshPrices">${icon("sync", 20)} Mettre à jour les cours</button></div>`;
   return h;
 }
@@ -730,6 +733,7 @@ const A = {
   catEdit: (d) => catSheet(d.id ? S.categories.find((c) => c.id === d.id) : null, d.from === "grid"),
   fixed: (d) => fixedSheet(d.k),
   addAccount: () => accountSheet(),
+  newPocket: () => accountSheet(null, "especes"),
   account: (d) => accountSheet(S.accounts.find((a) => a.id === d.id)),
   setBalance: (d) => balanceSheet(S.accounts.find((a) => a.id === d.id)),
   goal: (d) => goalSheet(d.id ? S.goals.find((g) => g.id === d.id) : null),
@@ -836,6 +840,7 @@ function importSheet(found, errors) {
         if (it.acc === "skip") continue;
         let acc = S.accounts.find((a) => a.id === it.acc);
         if (!acc) acc = M.createAccount(S, { name: it.name || "Compte", type: it.type, bank: it.res.bank, ident: it.res.ident });
+        if (acc.type === "livret" && acc.hidden == null && /taxe|copro|frais|imp[oô]t/i.test(acc.name)) acc.hidden = true;
         if (it.res.overdraft && acc.overdraft == null) acc.overdraft = it.res.overdraft;
         const r = M.importTx(S, acc, it.res);
         added += r.added; repl += r.replaced;
@@ -1011,14 +1016,15 @@ function balanceSheet(acc, msg = "") {
   });
 }
 
-function accountSheet(acc = null) {
+function accountSheet(acc = null, newType = "livret") {
   const isNew = !acc;
-  const a = acc || { name: "", type: "livret", bank: "" };
+  const a = acc || { name: "", type: newType, bank: "" };
   const types = Object.entries(ACCOUNT_TYPES).filter(([k]) => (k !== "credit" || S.features.credit) && (k !== "invest" || S.features.invest));
-  let body = section("", `<div class="field"><label>Nom</label><input name="name" value="${esc(a.name)}" placeholder="Ex. Livret A"></div>
+  let body = section("", `<div class="field"><label>Nom</label><input name="name" value="${esc(a.name)}" placeholder="${a.type === "especes" ? "Ex. Enveloppe vacances" : "Ex. Livret A"}"></div>
     <div class="field"><label>Type</label><select name="type">${types.map(([k, t]) => `<option value="${k}" ${k === a.type ? "selected" : ""}>${t.label}</option>`).join("")}</select></div>
     ${a.type === "especes" ? "" : `<div class="field"><label>Banque</label><input name="bank" value="${esc(a.bank || "")}" placeholder="facultatif"></div>`}
     ${a.type === "courant" || a.type === "joint" ? `<div class="field"><label>Découvert autorisé</label><input name="overdraft" inputmode="decimal" value="${a.overdraft || ""}" placeholder="0"><span class="muted">€</span></div>` : ""}
+    ${!isNew && !["courant", "joint"].includes(a.type) ? `<label class="row"><div class="main"><div class="t">Compter dans mes économies</div></div><span class="switch"><input type="checkbox" name="inpat" ${a.hidden ? "" : "checked"}><i></i></span></label>` : ""}
     ${a.type === "livret" ? `<div class="field"><label>Plafond</label><input name="cap" inputmode="decimal" value="${a.cap || ""}" placeholder="ex. 22 950"><span class="muted">€</span></div>` : ""}`);
   if (!isNew && a.type === "especes") {
     const b = M.balanceAt(S, a) || 0, log = (a.cashLog || []).slice(-8).reverse();
@@ -1046,7 +1052,7 @@ function accountSheet(acc = null) {
       <div class="v">${b == null ? "à indiquer" : eur(b)}${b != null && a.overdraft ? `<div class="s">${eur0(b + Number(a.overdraft))} dispo</div>` : ""}</div>${chev}</button>`, { foot: a.type === "courant" || a.type === "joint" ? "Avec un découvert autorisé, ton « zéro » devient −découvert : le reste jusqu’à la paie en tient compte." : "" });
   }
   if (!isNew) body += `<div class="section"><button class="btn danger" data-a="delAccount" data-id="${a.id}">Supprimer ce compte</button></div>`;
-  const sh = openSheet(isNew ? "Nouveau compte" : a.name, body, {
+  const sh = openSheet(isNew ? (a.type === "especes" ? "Nouvelle poche" : "Nouveau compte") : a.name, body, {
     doneLabel: isNew ? "Ajouter" : "OK",
     done: () => {
       const name = sheetVal("name", sh);
@@ -1054,6 +1060,7 @@ function accountSheet(acc = null) {
       const target = acc || M.createAccount(S, { name, type: sheetVal("type", sh) });
       target.name = name; target.type = sheetVal("type", sh); target.bank = sheetVal("bank", sh);
       const cap = parseAmount(sheetVal("cap", sh)); if (!isNaN(cap)) target.cap = cap;
+      const ip = sh.querySelector('[name="inpat"]'); if (ip) target.hidden = !ip.checked;
       if (sh.querySelector('[name="overdraft"]')) { const od = parseAmount(sheetVal("overdraft", sh)); target.overdraft = isNaN(od) ? 0 : Math.abs(od); }
       if (target.type === "credit" && sh.querySelector('[name="lamount"]')) {
         target.loan = { amount: num(sheetVal("lamount", sh)), rate: num(sheetVal("lrate", sh)), months: Math.round(num(sheetVal("lmonths", sh)) * 12), start: sheetVal("lstart", sh) };
@@ -1429,6 +1436,11 @@ function migrate(s) {
       if (c && t.c !== c && t.c !== "interne") t.c = c;
     }
     s.mig023 = 1;
+  }
+  if (!s.mig025) {
+    // 0.26 : les poches pour des dépenses à venir (taxe foncière, copro…) ne sont pas des économies
+    for (const a of s.accounts || []) if (a.type === "livret" && /taxe|copro|frais|imp[oô]t/i.test(a.name)) a.hidden = true;
+    s.mig025 = 1;
   }
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
   return s;

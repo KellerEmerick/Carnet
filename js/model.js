@@ -384,7 +384,8 @@ export function jointMonth(state, month = todayStr().slice(0, 7)) {
 
 // ---------------------------------------------------------------- patrimoine
 export function netWorth(state) {
-  const rows = state.accounts.filter((a) => !a.closed).map((a) => {
+  // le patrimoine = l'argent mis de côté : pas les comptes courants ni le joint, ni les poches cachées (taxe foncière…)
+  const rows = state.accounts.filter((a) => !a.closed && !a.hidden && !["courant", "joint"].includes(a.type)).map((a) => {
     let v = balanceAt(state, a);
     if (a.type === "credit") v = v == null ? null : -Math.abs(v);
     return { acc: a, value: v };

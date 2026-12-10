@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.26 | 10 déc. 2026 | Patrimoine = « Mes économies » : plus de comptes courants ni de compte joint ; poches Taxe foncière / Frais de copro écartées (interrupteur « Compter dans mes économies » sur chaque compte) ; bouton « Nouvelle poche d’espèces » |
 | 0.25 | 10 déc. 2026 | Nouveau type de compte « Espèces » : l’argent liquide mis de côté, avec boutons Ajouter / Retirer et l’historique ; compté dans le patrimoine, pas dans les dépenses |
 | 0.24 | 10 déc. 2026 | Wero et virements à moi-même (mon prénom dans le libellé) toujours comptés comme transferts « Entre mes comptes », jamais comme paiements ; vers le compte joint (« … & Émerick ») → versement compte joint ; opérations déjà importées corrigées |
 | 0.23 | 10 déc. 2026 | Découvert autorisé par compte (lu tout seul dans les relevés Caisse d’Épargne) : le « reste jusqu’à la paie » part de −découvert, « X € dispo » affiché sur le compte |
