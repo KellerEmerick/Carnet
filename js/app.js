@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.8";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.9";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1199,6 +1199,35 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.dataset.in === "payModeSel") { S.pay.mode = e.target.value; Store.save(S); rerender(); }
 });
+
+// ------------------------------------------------------------------ tirer pour recharger
+// Une app web installée sur l'iPhone ne recharge pas quand on tire vers le bas : on le fait nous-mêmes.
+(() => {
+  const PULL = 70;
+  let y0 = null, dy = 0, busy = false;
+  const ind = document.createElement("div");
+  ind.className = "ptr glass"; ind.setAttribute("aria-hidden", "true"); ind.innerHTML = icon("sync", 20, 2.2);
+  document.body.appendChild(ind);
+  const set = (d) => { ind.style.transform = `translate(-50%, ${Math.min(d, PULL + 20) - 60}px) rotate(${d * 3}deg)`; ind.style.opacity = Math.min(1, d / PULL); ind.classList.toggle("ready", d >= PULL); };
+  addEventListener("touchstart", (e) => {
+    if (busy || window.scrollY > 0 || document.querySelector(".sheet") || e.touches.length > 1) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; ind.style.transition = "none";
+  }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (y0 == null) return;
+    dy = (e.touches[0].clientY - y0) * 0.5;
+    if (dy <= 0 || window.scrollY > 0) { set(0); return; }
+    set(dy);
+  }, { passive: true });
+  addEventListener("touchend", async () => {
+    if (y0 == null) return;
+    y0 = null; ind.style.transition = "";
+    if (dy < PULL) { set(0); return; }
+    busy = true; ind.classList.add("spin"); ind.style.transform = "translate(-50%, 16px)"; ind.style.opacity = 1;
+    try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch {}
+    setTimeout(() => location.reload(), 350);
+  });
+})();
 
 // ------------------------------------------------------------------ démarrage
 /** Données d'une version précédente : icônes des catégories, nouvelles catégories, nouveaux réglages. */
