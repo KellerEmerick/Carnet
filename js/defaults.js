@@ -116,7 +116,7 @@ export const ACCOUNT_TYPES = {
   joint: { label: "Compte joint", group: "Comptes" },
   livret: { label: "Livret / épargne", group: "Épargne" },
   especes: { label: "Espèces", group: "Épargne" },
-  invest: { label: "Investissements", group: "Placements" },
+  invest: { label: "Actions et placements", group: "Placements" },
   credit: { label: "Crédit", group: "Dettes" },
 };
 
