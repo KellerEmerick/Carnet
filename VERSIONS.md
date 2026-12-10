@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.30 | 10 déc. 2026 | Carte « Ma paie » (montant touché qui se décompte tout seul) ; prêt immo avec capital restant dû, % remboursé, intérêts ; ajout de poche Revolut ou livret ; Patrimoine rangé du plus gros au plus petit |
 | 0.29 | 10 déc. 2026 | « À venir avant la paie » : chaque ligne se modifie (montant, nom, jour, catégorie) ou se retire ; ajout d’une dépense ou rentrée, une fois ou tous les mois ; bouton « Voir tout » |
 | 0.28 | 10 déc. 2026 | Compte joint : les versements n’affichent plus que le prénom (« Anaïs », « Émerick ») |
 | 0.27 | 10 déc. 2026 | Bouton « Nouveau portefeuille d’actions » dans Patrimoine (PEA, compte-titres, Revolut…) : lignes avec quantité, prix de revient et cours, plus-value affichée |

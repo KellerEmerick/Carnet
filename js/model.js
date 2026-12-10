@@ -412,12 +412,14 @@ export function netWorth(state) {
   // le patrimoine = l'argent mis de côté : pas les comptes courants ni le joint, ni les poches cachées (taxe foncière…)
   const rows = state.accounts.filter((a) => !a.closed && !a.hidden && !["courant", "joint"].includes(a.type)).map((a) => {
     let v = balanceAt(state, a);
-    if (a.type === "credit") v = v == null ? null : -Math.abs(v);
+    if (a.type === "credit") { const ls = a.loan && loanStatus(a.loan); v = ls ? -ls.crd : v == null ? null : -Math.abs(v); }
     return { acc: a, value: v };
   });
   const by = {};
   for (const r of rows) if (r.value != null) by[r.acc.type] = r2((by[r.acc.type] || 0) + r.value);
-  const net = r2(rows.reduce((s, r) => s + (r.value || 0), 0));
+  // « Mes économies » : sans le prêt immo (il a sa propre rubrique)
+  const net = r2(rows.reduce((s, r) => s + (r.acc.type === "credit" ? 0 : r.value || 0), 0));
+  rows.sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity)); // du plus gros au plus petit
   return { rows, by, net };
 }
 
@@ -429,6 +431,14 @@ export function snapshot(state, today = todayStr()) {
 }
 
 /** Avancement d'un crédit à partir de ses caractéristiques (mensualité constante). */
+/** Ma paie du mois : ce que j'ai touché, moins ce qui est parti depuis (dépenses + mis de côté). */
+export function payCountdown(state, today = todayStr()) {
+  const p = currentPeriod(state, today) || { start: today.slice(0, 8) + "01", end: today };
+  const key = p.start, got = state.payIn && state.payIn[key];
+  const t = totals(state, p, today);
+  return { key, got: got || 0, set: got != null, spent: t.out, saved: Math.max(0, t.sav), left: r2((got || 0) - t.out - Math.max(0, t.sav)), period: p };
+}
+
 export function loanStatus(loan, today = todayStr()) {
   const { amount, rate, months, start } = loan;
   if (!amount || !months || !start) return null;
@@ -436,7 +446,9 @@ export function loanStatus(loan, today = todayStr()) {
   const pay = i ? (amount * i) / (1 - Math.pow(1 + i, -months)) : amount / months;
   const n = Math.max(0, Math.min(months, (+today.slice(0, 4) - +start.slice(0, 4)) * 12 + (+today.slice(5, 7) - +start.slice(5, 7)) + (+today.slice(8, 10) >= +start.slice(8, 10) ? 1 : 0)));
   const crd = i ? amount * Math.pow(1 + i, n) - pay * ((Math.pow(1 + i, n) - 1) / i) : amount - pay * n;
-  return { payment: r2(pay), paid: n, left: months - n, crd: r2(Math.max(0, crd)), end: shiftMonth(start.slice(0, 7), months - 1) };
+  const crdC = r2(Math.max(0, crd));
+  return { payment: r2(pay), paid: n, left: months - n, crd: crdC, end: shiftMonth(start.slice(0, 7), months - 1),
+    repaid: r2(amount - crdC), pct: amount ? (amount - crdC) / amount : 0, interestTotal: r2(pay * months - amount), interestPaid: r2(Math.max(0, pay * n - (amount - crdC))) };
 }
 
 export { longDate };

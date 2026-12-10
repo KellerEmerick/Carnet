@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.29";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.30";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -153,6 +153,13 @@ function screenHome() {
   h += `<div class="sum"><div class="lbl">Reste jusqu’à la paie</div><div class="big ${f.left < 0 ? "bad" : ""}">${eur0(f.left)}</div>
     <div class="per">soit <b class="num">${eur0(Math.max(0, f.perDay))} par jour</b> · paie ${f.nextPay ? "le " + longDate(f.nextPay) : "en fin de mois"}</div>
     ${f.overdraft ? `<div class="per">avec ${eur0(f.overdraft)} de découvert · banque ${eur0(f.balance)}</div>` : ""}</div>`;
+  {
+    const pc = M.payCountdown(S);
+    h += pc.set
+      ? hcard(GREEN, "card", "Ma paie", `reçu ${eur0(pc.got)}`, `${kpi(eur0(pc.left), "restants")}${bar(pc.got ? Math.max(0, pc.left) / pc.got : 0, pc.left < 0 ? RED : GREEN)}
+        <div class="s" style="margin-top:6px">${eur0(pc.spent)} dépensés${pc.saved ? ` · ${eur0(pc.saved)} mis de côté` : ""} depuis le ${longDate(pc.period.start)}</div>`, `data-a="payIn"`)
+      : hcard(GREEN, "card", "Ma paie", "", `<div class="s">Écris combien tu as touché ce mois-ci : ça se décompte tout seul à chaque dépense.</div>`, `data-a="payIn"`);
+  }
   // dépenses de la semaine
   const wk = weekSpend();
   const out = f.period ? M.totals(S, f.period).out : 0;
@@ -387,9 +394,14 @@ function screenPatrimoine() {
   if (hist.length > 1) h += `<div style="margin:0 16px 4px">${spark(hist.map(([, v]) => v.net), nw.net >= (prev || 0) ? GREEN : RED)}</div>
     <div style="display:flex;justify-content:space-between;margin:0 18px 18px" class="s">${[hist[0], hist[Math.floor(hist.length / 2)], hist[hist.length - 1]].map(([mm]) => `<span>${MONTHS_S[+mm.slice(5, 7) - 1]}</span>`).join("")}</div>`;
   else h += `<div style="height:10px"></div>`;
-  const groups = [["livret", "Épargne", "coins", BLUE], ["especes", "Espèces", "cash", "#2DB24F"], ["invest", "Actions et placements", "trend", GREEN], ["credit", "Immobilier et crédits", "key", "#34407A"]];
+  const groups = [["livret", "Épargne", "coins", BLUE], ["especes", "Espèces", "cash", "#2DB24F"], ["invest", "Actions et placements", "trend", GREEN]]
+    .sort((a, b) => (nw.by[b[0]] || 0) - (nw.by[a[0]] || 0)); // du plus gros au plus petit
+  groups.push(["credit", "Prêt immobilier", "key", "#5E6AD2"]);
   for (const [type, label, ico, color] of groups) {
-    if (type === "credit" && !S.features.credit) continue;
+    if (type === "credit") {
+      for (const r of nw.rows.filter((x) => x.acc.type === "credit")) h += loanCard(r.acc);
+      continue;
+    }
     const rows = nw.rows.filter((r) => r.acc.type === type);
     if (!rows.length) continue;
     h += section(label, rows.map((r) => {
@@ -407,8 +419,11 @@ function screenPatrimoine() {
         <div class="v">${r.value == null ? `<span class="warn">à indiquer</span>` : eur0(r.value)}${extra}</div>${chev}</button>`;
     }).join(""), { action: `<span class="muted num" style="font-size:15px">${eur0(nw.by[type] || 0)}</span>` });
   }
-  h += `<div class="section" style="display:flex;flex-direction:column;gap:10px"><button class="btn tinted" data-a="newPocket">${icon("cash", 20)} Nouvelle poche d’espèces</button>
-    <button class="btn tinted" data-a="newPortfolio">${icon("trend", 20)} Nouveau portefeuille d’actions</button></div>`;
+  h += `<div class="section"><div class="section-h"><span class="cap">Ajouter</span></div><div class="addgrid">
+    <button data-a="newSaving">${ic({ color: BLUE, icon: "coins" }, "round")}<span>Poche Revolut ou livret</span></button>
+    <button data-a="newPocket">${ic({ color: "#2DB24F", icon: "cash" }, "round")}<span>Espèces</span></button>
+    <button data-a="newPortfolio">${ic({ color: GREEN, icon: "trend" }, "round")}<span>Actions</span></button>
+    <button data-a="newLoan">${ic({ color: "#5E6AD2", icon: "key" }, "round")}<span>Prêt immo</span></button></div></div>`;
   const hid = S.accounts.filter((a) => a.hidden && !a.closed);
   if (hid.length) h += `<p class="foot" style="margin:0 20px 18px">Pas comptés ici : ${hid.map((a) => esc(a.name)).join(", ")}. Réglages → Comptes pour les remettre.</p>`;
   if (S.positions.length) h += `<div class="section"><button class="btn tinted" data-a="refreshPrices">${icon("sync", 20)} Mettre à jour les cours</button></div>`;
@@ -742,6 +757,9 @@ const A = {
   fixed: (d) => fixedSheet(d.k),
   addAccount: () => accountSheet(),
   newPocket: () => accountSheet(null, "especes"),
+  newSaving: () => accountSheet(null, "livret", { bank: "Revolut" }),
+  newLoan: () => accountSheet(null, "credit", { name: "Prêt immobilier" }),
+  payIn: () => payInSheet(),
   newPortfolio: () => accountSheet(null, "invest"),
   account: (d) => accountSheet(S.accounts.find((a) => a.id === d.id)),
   setBalance: (d) => balanceSheet(S.accounts.find((a) => a.id === d.id)),
@@ -1071,15 +1089,15 @@ function balanceSheet(acc, msg = "") {
   });
 }
 
-function accountSheet(acc = null, newType = "livret") {
+function accountSheet(acc = null, newType = "livret", pre = {}) {
   const isNew = !acc;
-  const a = acc || { name: "", type: newType, bank: "" };
-  const types = Object.entries(ACCOUNT_TYPES).filter(([k]) => k === a.type || ((k !== "credit" || S.features.credit) && (k !== "invest" || S.features.invest)));
-  let body = section("", `<div class="field"><label>Nom</label><input name="name" value="${esc(a.name)}" placeholder="${a.type === "especes" ? "Ex. Enveloppe vacances" : a.type === "invest" ? "Ex. PEA, Revolut actions" : "Ex. Livret A"}"></div>
+  const a = acc || { name: "", type: newType, bank: "", ...pre };
+  const types = Object.entries(ACCOUNT_TYPES).filter(([k]) => k === a.type || k !== "invest" || S.features.invest || newType === "invest");
+  let body = section("", `<div class="field"><label>Nom</label><input name="name" value="${esc(a.name)}" placeholder="${a.type === "especes" ? "Ex. Enveloppe vacances" : a.type === "invest" ? "Ex. PEA, Revolut actions" : a.bank === "Revolut" ? "Ex. Pocket Vacances" : "Ex. Livret A"}"></div>
     <div class="field"><label>Type</label><select name="type">${types.map(([k, t]) => `<option value="${k}" ${k === a.type ? "selected" : ""}>${t.label}</option>`).join("")}</select></div>
     ${a.type === "especes" ? "" : `<div class="field"><label>Banque</label><input name="bank" value="${esc(a.bank || "")}" placeholder="facultatif"></div>`}
     ${a.type === "courant" || a.type === "joint" ? `<div class="field"><label>Découvert autorisé</label><input name="overdraft" inputmode="decimal" value="${a.overdraft || ""}" placeholder="0"><span class="muted">€</span></div>` : ""}
-    ${!isNew && !["courant", "joint"].includes(a.type) ? `<label class="row"><div class="main"><div class="t">Compter dans mes économies</div></div><span class="switch"><input type="checkbox" name="inpat" ${a.hidden ? "" : "checked"}><i></i></span></label>` : ""}
+    ${!isNew && !["courant", "joint", "credit"].includes(a.type) ? `<label class="row"><div class="main"><div class="t">Compter dans mes économies</div></div><span class="switch"><input type="checkbox" name="inpat" ${a.hidden ? "" : "checked"}><i></i></span></label>` : ""}
     ${a.type === "livret" ? `<div class="field"><label>Plafond</label><input name="cap" inputmode="decimal" value="${a.cap || ""}" placeholder="ex. 22 950"><span class="muted">€</span></div>` : ""}`);
   if (!isNew && a.type === "especes") {
     const b = M.balanceAt(S, a) || 0, log = (a.cashLog || []).slice(-8).reverse();
@@ -1094,8 +1112,10 @@ function accountSheet(acc = null, newType = "livret") {
       return `<button class="row" data-a="position" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${p.qty} × ${p.price ? eur(p.price) : "cours ?"}${p.symbol ? " · " + esc(p.symbol) : ""}</div></div>
         <div class="v">${eur0(v)}${pv != null ? `<div class="s ${pv >= 0 ? "pos" : "bad"}">${signedEur(pv, 0)}</div>` : ""}</div>${chev}</button>`;
     }).join("") + `<button class="row" data-a="position" data-acc="${a.id}"><div class="main" style="color:var(--accent)">Ajouter une action ou un fonds</div></button>`);
-  } else if (!isNew && a.type === "credit") {
+  } else if (a.type === "credit") {
     const L = a.loan || {};
+    const ls0 = M.loanStatus(L);
+    if (ls0) body += loanCard(a, false);
     body += section("Le prêt", `<div class="field"><label>Emprunté</label><input name="lamount" inputmode="decimal" value="${L.amount || ""}" placeholder="200 000"><span class="muted">€</span></div>
       <div class="field"><label>Taux</label><input name="lrate" inputmode="decimal" value="${L.rate ?? ""}" placeholder="3,5"><span class="muted">%</span></div>
       <div class="field"><label>Durée</label><input name="lmonths" inputmode="numeric" value="${L.months ? L.months / 12 : ""}" placeholder="25"><span class="muted">ans</span></div>
@@ -1121,11 +1141,39 @@ function accountSheet(acc = null, newType = "livret") {
         target.loan = { amount: num(sheetVal("lamount", sh)), rate: num(sheetVal("lrate", sh)), months: Math.round(num(sheetVal("lmonths", sh)) * 12), start: sheetVal("lstart", sh) };
       }
       commit(isNew ? "Compte ajouté" : "Enregistré");
-      if (isNew && ["credit", "invest"].includes(target.type)) setTimeout(() => accountSheet(target), 450);
+      if (isNew && target.type === "invest") setTimeout(() => accountSheet(target), 450);
+      else if (isNew && target.type === "credit") { /* tout est déjà rempli */ }
       else if (isNew) setTimeout(() => balanceSheet(target, target.type === "especes" ? "Combien as-tu en espèces de côté aujourd’hui ? Ensuite, « Ajouter » ou « Retirer » dans ce compte." : ""), 450);
     },
   });
 }
+/** Prêt immo : où j'en suis. */
+function loanCard(a, click = true) {
+  const ls = a.loan && M.loanStatus(a.loan);
+  const inner = ls ? `${kpi(eur0(ls.crd), "restant dû")}${bar(ls.pct, "#5E6AD2")}
+    <div class="s" style="margin-top:6px;display:flex;justify-content:space-between"><span><b>${Math.round(ls.pct * 100)} %</b> remboursé</span><span>${eur0(ls.repaid)} sur ${eur0(a.loan.amount)}</span></div>
+    <div class="s" style="margin-top:4px">${eur(ls.payment)}/mois · ${plural(ls.left, "mensualité")} restantes · fin ${monthLabel(ls.end).toLowerCase()}</div>
+    <div class="s">Intérêts : ${eur0(ls.interestPaid)} payés sur ${eur0(ls.interestTotal)}</div>`
+    : `<div class="s">Indique le montant emprunté, le taux, la durée et la 1re échéance.</div>`;
+  return hcard("#5E6AD2", "key", a.name, "", inner, click ? `data-a="account" data-id="${a.id}"` : "");
+}
+function payInSheet() {
+  const pc = M.payCountdown(S), sal = M.salaryInfo(S);
+  const v = pc.set ? pc.got : sal.amount || "";
+  const sh = openSheet("Ma paie", amountField(v ? String(v).replace(".", ",") : "") + section("", `<div class="row"><div class="main">Depuis le</div><div class="v muted">${longDate(pc.period.start)}</div></div>`,
+    { foot: "Tout ce qui sort de tes comptes (dépenses, et ce que tu mets de côté) se retire tout seul. Tu peux ajouter une prime ou un extra en changeant le montant." })
+    + (pc.set ? `<div class="section"><button class="btn danger" data-a="payInDel">Effacer</button></div>` : ""), {
+    doneLabel: "OK",
+    done: () => {
+      const a = parseAmount(sheetVal("a", sh));
+      if (!a) { toast("Indique un montant"); return false; }
+      S.payIn = { ...(S.payIn || {}), [pc.key]: Math.abs(a) };
+      commit("Paie enregistrée");
+    },
+  });
+}
+A.payInDel = () => { const k = M.payCountdown(S).key; if (S.payIn) delete S.payIn[k]; closeAll(); commit("Effacé"); };
+
 /** Espèces : ajouter ou retirer de l'argent mis de côté (ce n'est ni une dépense ni un revenu). */
 A.cashMove = (d) => {
   const acc = S.accounts.find((a) => a.id === d.id), sign = +d.k;
