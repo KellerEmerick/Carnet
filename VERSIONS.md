@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.52 | 10 déc. 2026 | Stats : plus d’enveloppes, seulement les tendances. Catégories en moyenne par mois avec leur part et la flèche du dernier mois (plus de 0). Changes en dollars toujours hors dépenses. Nouvelle carte Repères (par jour, courses par semaine, mois le plus et le moins cher, sur un an, charges fixes). |
 | 0.51 | 10 déc. 2026 | Épargne : « Versé chaque mois » sur les livrets et l’assurance vie, le solde monte tout seul chaque mois au jour choisi. |
 | 0.50 | 10 déc. 2026 | Prêt immo : « Déjà payé » total des mensualités, détaillé en capital + intérêts ; « % du capital remboursé ». |
 | 0.49 | 10 déc. 2026 | Actions : la devise de cotation (ex. dollars) est retrouvée toute seule même si la ligne était en euros, puis convertie en €. |

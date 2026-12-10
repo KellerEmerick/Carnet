@@ -29,8 +29,11 @@ export function selfTransfer(state, label, amount = 0) {
   if (L.includes("&")) return amount < 0 ? "versjoint" : "interne";
   return "interne";
 }
+/** Argent qui change de devise ou passe par une poche en dollars : jamais une dépense. */
+export const FX_RX = /^(CHANGE (EN|VERS|DE) [A-Z]{3}\b|EXCHANGED? (TO|FROM)\b|A PARTIR DE [A-Z]{3}\b)|\bUSD FLEXIBLE\b|\b(TO|VERS) USD\b/;
 export function categorize(state, label, amount, bankCat = "") {
   const L = norm(label), ids = new Set(state.categories.map((c) => c.id));
+  if (ids.has("change") && FX_RX.test(L)) return "change";
   const self = selfTransfer(state, label, amount);
   if (self && ids.has(self)) return self;
   // « SCP » + gros montant = office notarial (ou huissier, avocat) : achat ponctuel

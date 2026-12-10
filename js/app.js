@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.51";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.52";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -233,49 +233,10 @@ function screenStats() {
     if (todo.length) { const n = todo.reduce((x, g) => x + g.n, 0); h += banner(BLUE, "tag", `${plural(n, "dépense", "dépenses")} à classer`, `${plural(todo.length, "commerçant inconnu", "commerçants inconnus")} · des stats plus justes`, `data-a="classify"`); }
     if (S.tx.length) h += banner(INDIGO, "down", "Ajouter mes relevés", `Les mois passés, quand tu veux · dernier : ${fmtDate(S.tx.reduce((x, t) => (t.d > x ? t.d : x), ""))}`, `data-a="import"`);
   }
-  h += `<div class="seg">${[["budget", "Budget du mois"], ["trends", "Tendances"]].map(([k, l]) => `<button data-a="statsView" data-k="${k}" class="${ui.statsView === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const ps = M.months(S);
   if (!ps.length || !S.tx.length) return h + `<div class="empty"><span class="ic" style="--c:${BLUE}">${icon("pie")}</span><h3>Pas encore de stats</h3><p>Envoie les relevés de tes mois passés (CSV, Excel ou PDF) : l’app en tire tes moyennes, tes catégories et tes habitudes.</p></div>`
     + (isSimple() ? `<div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer mes relevés</button></div>` : "") + tools();
-  return h + (ui.statsView === "budget" ? statsBudget(ps) : statsTrends());
-}
-
-function statsBudget(ps) {
-  if (ui.pIdx == null || ui.pIdx >= ps.length) { const cur = M.currentMonth(S); ui.pIdx = Math.max(0, ps.findIndex((p) => p.id === cur.id)); }
-  const p = ps[ui.pIdx], b = M.budget(S, p);
-  let h = `<div class="stepper"><button class="iconbtn" data-a="period" data-k="-1" ${ui.pIdx ? "" : "disabled style='opacity:.3'"} aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button>
-    <div class="ttl">${esc(p.title)}<div class="s">du ${longDate(p.start)} au ${longDate(p.end)}</div></div>
-    <button class="iconbtn" data-a="period" data-k="1" ${ui.pIdx < ps.length - 1 ? "" : "disabled style='opacity:.3'"} aria-label="Mois suivant">${icon("chev", 18, 2.6)}</button></div>`;
-  const t = b.totals;
-  const parts = b.rows.filter((r) => r.spent > 0).map((r) => ({ v: r.spent, color: r.color, name: r.name }));
-  const top = parts.slice(0, 4), rest = parts.slice(4).reduce((s, x) => s + x.v, 0);
-  if (rest) top.push({ v: rest, color: "#A2A2A8", name: "Autres" });
-  const tot = t.out || 1;
-  h += `<div class="section"><div class="group" style="padding:16px;display:flex;gap:16px;align-items:center">${donut(top, 140, 17, `<div><div class="kpi" style="font-size:24px">${eur0(t.out)}</div><div class="s">dépensés</div></div>`)}
-    <div class="legend" style="flex:1;min-width:0">${top.map((x) => `<div><i style="background:${x.color}"></i><span>${esc(x.name)}</span><span class="muted num">${Math.round((x.v / tot) * 100)} %</span></div>`).join("")}
-    <div style="border-top:.5px solid var(--sep);margin-top:6px;padding-top:6px;font-size:13px" class="muted">Rentrées <b class="num pos">${signedEur(t.inc, 0)}</b></div></div></div></div>`;
-  const prog = p.start <= todayStr() && p.end >= todayStr() ? b.progress : 1;
-  h += section("Enveloppes", b.rows.length ? b.rows.map((r) => {
-    // enveloppe = budget fixé, sinon ta moyenne des 6 derniers mois
-    const env = r.budget || r.avg, ratio = env ? r.spent / env : 0;
-    const left = r.budget ? (r.spent < r.budget ? `reste ${eur0(r.budget - r.spent)}` : r.spent === r.budget ? "pile le budget" : `${eur0(r.spent - r.budget)} de trop`)
-      : r.avg ? (r.spent <= r.avg ? `${eur0(r.avg - r.spent)} sous ta moyenne` : `${eur0(r.spent - r.avg)} au-dessus de ta moyenne`) : "Pas de budget · toucher pour en fixer un";
-    const tr = r.avg && prog >= 1 ? Math.round(((r.spent - r.avg) / r.avg) * 100) : null;
-    return `<button class="row ind" data-a="catBudget" data-id="${r.id}">${ic(r)}
-      <div class="main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(r.name)}</span>
-      <span class="num" style="font-size:15px;font-weight:600">${eur0(r.spent)}${env ? `<span class="muted" style="font-weight:400"> / ${eur0(env)}${r.budget ? "" : " moy."}</span>` : ""}</span></div>
-      ${env ? `<div style="margin:6px 0 3px">${bar(ratio, budgetColor(ratio, prog), prog)}</div>` : ""}<div class="s ${ratio > 1 ? "bad" : ""}" style="display:flex;justify-content:space-between"><span>${left}</span>${tr != null && tr !== 0 ? `<b style="color:${tr > 0 ? RED : GREEN}">${tr > 0 ? "↑" : "↓"} ${Math.abs(tr)} %</b>` : ""}</div></div></button>`;
-  }).join("") : `<div class="row muted">Aucune dépense ce mois-ci.</div>`, { foot: "Sans budget, l’enveloppe est ta moyenne des 6 derniers mois. Le trait montre où tu en es dans le mois. Touche une catégorie pour fixer ton propre budget." });
-  const sal = M.salaryInfo(S);
-  const rec = M.recurring(S).filter((r) => !(r.pos && sal.kw && norm(r.label).includes(norm(sal.kw))));
-  if (rec.length) {
-    const sumOut = rec.filter((r) => !r.pos).reduce((s, r) => s + r.perMonth, 0);
-    h += section("Charges fixes", rec.map((r) => `<button class="row ind" data-a="fixed" data-k="${esc(r.key)}">${ic(cat(r.c))}
-      <div class="main"><div class="t">${esc(r.name)}</div><div class="s">${r.rhythm} · prochain ${shortDay(r.next)}</div></div>
-      <div class="v ${r.pos ? "pos" : ""}">${r.pos ? "+" : "−"}${eur(r.amount)}</div></button>`).join(""),
-    { foot: `Environ ${eur0(sumOut)} de charges fixes par mois, repérées dans tes relevés.` });
-  }
-  return h + tools();
+  return h + statsTrends();
 }
 
 const TR_N = [[1, "Dernier mois"], [3, "3 mois"], [6, "6 mois"], [12, "1 an"]];
@@ -283,19 +244,30 @@ function statsTrends() {
   const N = ui.trN || 6, NL = N === 1 ? "dernier mois" : N === 12 ? "1 an" : N + " mois";
   const tr = M.trends(S, todayStr(), N);
   let h = `<div class="chips" style="display:flex;gap:8px;margin:0 16px 14px;overflow-x:auto">${TR_N.map(([n, l]) => `<button class="chip ${n === N ? "on" : ""}" data-a="trN" data-k="${n}">${l}</button>`).join("")}</div>`;
-  const curOut = tr.curT ? tr.curT.out : 0;
-  const diff = tr.avgOut ? Math.round(((curOut - tr.avgOut) / tr.avgOut) * 100) : 0;
-  h += `<div class="sum"><div class="lbl">${N === 1 ? `Dépenses de ${esc((tr.past[0] || {}).title || "")}`.toLowerCase().replace(/^d/, "D") : `Dépenses moyennes · ${NL}`}</div>
+  const last = tr.past[tr.past.length - 1];
+  const diff = last && tr.avgOut && N > 1 ? Math.round(((last.t.out - tr.avgOut) / tr.avgOut) * 100) : null;
+  h += `<div class="sum"><div class="lbl">${N === 1 ? `Dépenses de ${esc(((last || {}).title || "").toLowerCase())}` : `Dépenses moyennes · ${NL}`}</div>
     <div><span class="big">${eur0(tr.avgOut)}</span><span class="muted" style="font-size:17px;font-weight:500"> / mois</span></div>
-    <div class="per">${tr.cur ? esc(tr.cur.title) + " en cours : " : ""}<b class="num ${diff <= 0 ? "pos" : "bad"}">${eur0(curOut)}, ${Math.abs(diff)} % de ${diff <= 0 ? "moins" : "plus"}</b></div></div>`;
+    ${diff != null ? `<div class="per">${esc(last.title)} : <b class="num ${diff <= 0 ? "pos" : "bad"}">${eur0(last.t.out)}, ${diff === 0 ? "pile ta moyenne" : `${Math.abs(diff)} % de ${diff < 0 ? "moins" : "plus"}`}</b></div>` : ""}</div>`;
   // mois par mois + moyenne
-  const items = [...tr.past.map((p) => ({ l: p.short, v: p.t.out })), ...(tr.cur ? [{ l: tr.cur.short, v: curOut, cur: true }] : [])];
+  const items = tr.past.map((p) => ({ l: p.short, v: p.t.out }));
   const max = Math.max(1, ...items.map((x) => x.v), tr.avgOut);
   const H = 100;
-  h += `<div class="hc" style="--c:${BLUE}"><div style="position:relative">
-    <div class="bars" style="--c:${BLUE}">${items.map((x) => `<div class="b on"><div style="height:${H}px;display:flex;align-items:flex-end"><i style="width:24px;height:${Math.max(3, (x.v / max) * H)}px;border-radius:6px;${x.cur ? "opacity:.45" : ""}"></i></div><span>${esc(x.l)}</span></div>`).join("")}</div>
+  if (items.length > 1) h += `<div class="hc" style="--c:${BLUE}"><div style="position:relative">
+    <div class="bars" style="--c:${BLUE}">${items.map((x) => `<div class="b on"><div style="height:${H}px;display:flex;align-items:flex-end"><i style="width:24px;height:${Math.max(3, (x.v / max) * H)}px;border-radius:6px"></i></div><span>${esc(x.l)}</span></div>`).join("")}</div>
     ${tr.avgOut ? `<div style="position:absolute;left:0;right:0;top:${H - (tr.avgOut / max) * H}px;border-top:1.5px dashed ${ORANGE}"></div>` : ""}</div>
-    <div style="font-size:12px;color:${ORANGE};font-weight:600;margin-top:8px">- - - moyenne ${eur0(tr.avgOut)} · mois en cours en clair</div></div>`;
+    <div style="font-size:12px;color:${ORANGE};font-weight:600;margin-top:8px">- - - moyenne ${eur0(tr.avgOut)}</div></div>`;
+  // repères
+  if (tr.past.length && tr.avgOut) {
+    const srt = [...tr.past].sort((a, b) => b.t.out - a.t.out), hi = srt[0], lo = srt[srt.length - 1];
+    const crs = tr.cats.find((x) => x.c === "courses"), ch = isSimple() ? M.chargesTotal(S) : 0;
+    const mini = (n, a) => `<div class="mini"><span class="n">${n}</span><span class="a">${a}</span></div>`;
+    h += hcard(INDIGO, "calc", "Repères", NL, mini("Par jour, en moyenne", eur0(tr.avgOut / 30.4))
+      + (crs ? mini("Courses par semaine", eur0((crs.avg * 12) / 52)) : "")
+      + (tr.past.length > 1 ? mini(`Mois le plus cher <span>· ${esc(hi.title.toLowerCase())}</span>`, eur0(hi.t.out)) + mini(`Mois le moins cher <span>· ${esc(lo.title.toLowerCase())}</span>`, eur0(lo.t.out)) : "")
+      + mini("Sur un an à ce rythme", eur0(tr.avgOut * 12))
+      + (ch && tr.avgInc ? mini("Charges fixes", `${eur0(ch)} · ${Math.round((ch / tr.avgInc) * 100)} % des rentrées`) : ""));
+  }
   // épargne
   const m = Math.max(1, ...tr.past.map((x) => Math.max(x.t.inc, x.t.out)));
   h += hcard(GREEN, "coins", "Ce que tu mets de côté", NL, `<div style="display:flex;justify-content:space-between;align-items:flex-end">${kpi(String(Math.max(0, tr.rate)), "% de tes revenus")}
@@ -308,14 +280,18 @@ function statsTrends() {
     ${S.features.primes && ps.list.length ? `<div class="mini"><span class="n"><span>dont primes nettes</span></span><span class="a">${eur0(ps.avg6)}</span></div>` : ""}
     <div class="mini"><span class="n">CAF et autres aides</span><span class="a">${eur0(tr.incBy.aides)}</span></div>
     ${tr.incBy.autre >= 1 ? `<div class="mini"><span class="n">Autres rentrées</span><span class="a">${eur0(tr.incBy.autre)}</span></div>` : ""}`);
-  // catégories vs moyenne
-  if (tr.cats.length) h += section("Par catégorie, ce mois-ci", tr.cats.slice(0, 6).map((x) => {
-    const c = cat(x.c), d = x.avg ? Math.round(((x.cur - x.avg) / x.avg) * 100) : 0, up = d > 0;
-    return `<div class="row ind">${ic(c)}<div class="main"><div class="t">${esc(c.name)}</div><div class="s num">moyenne ${eur0(x.avg)} / mois</div></div>
-      <div class="v" style="text-align:right">${eur0(x.cur)}<div class="s" style="font-weight:600;color:${x.cur ? (up ? RED : GREEN) : "var(--ink3)"}">${x.cur ? `${up ? "↑" : "↓"} ${Math.abs(d)} %` : "rien encore"}</div></div></div>`;
-  }).join(""));
+  // catégories : moyenne par mois, part des dépenses, dernier mois vs moyenne
+  if (tr.cats.length) {
+    const tot = tr.cats.reduce((x, c) => x + c.avg, 0) || 1, mx = tr.cats[0].avg || 1;
+    h += section(`Par catégorie · moyenne par mois`, tr.cats.slice(0, 8).map((x) => {
+      const c = cat(x.c), lv = last ? Math.max(0, last.t.byCat[x.c] || 0) : 0, d = N > 1 && x.avg > 0 && lv > 0 ? Math.round(((lv - x.avg) / x.avg) * 100) : null;
+      return `<div class="row ind">${ic(c)}<div class="main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(c.name)}</span><span class="num" style="font-size:15px;font-weight:600">${eur0(x.avg)}</span></div>
+        <div style="margin:6px 0 3px">${bar(x.avg / mx, c.color)}</div>
+        <div class="s" style="display:flex;justify-content:space-between"><span>${Math.round((x.avg / tot) * 100)} % de tes dépenses</span>${d != null && d !== 0 ? `<b style="color:${d > 0 ? RED : GREEN}">${esc(last.short)} ${d > 0 ? "↑" : "↓"} ${Math.abs(d)} %</b>` : ""}</div></div></div>`;
+    }).join(""), { foot: N > 1 ? "La flèche compare le dernier mois à ta moyenne." : "" });
+  }
   const mers = tr.merchants.filter((x) => x.c !== "versjoint");
-  if (mers.length) h += section("Où va ton argent", mers.map((x) => `<div class="row ind">${ic(cat(x.c))}<div class="main"><div class="t">${esc(prettyLabel(x.l))}</div><div class="s">${plural(x.n, "fois", "fois")} en 6 mois</div></div><div class="v">${eur0(x.total)}</div></div>`).join(""));
+  if (mers.length) h += section("Où va ton argent", mers.map((x) => `<div class="row ind">${ic(cat(x.c))}<div class="main"><div class="t">${esc(prettyLabel(x.l))}</div><div class="s">${plural(x.n, "fois", "fois")} · ${NL}</div></div><div class="v">${eur0(x.total)}</div></div>`).join(""));
   // abonnements (maquette) : par mois, par an, et la liste
   const sub = M.subsSummary(S);
   if (sub.list.length) h += hcard("#A84FE0", "play", "Abonnements", `${sub.list.length} en cours`, `<div>${kpi(noUnit(eur0(sub.perMonth)), "€ / mois")}</div><div class="s" style="margin:2px 0 8px">soit ${eur0(sub.perYear)} par an</div>`
@@ -325,18 +301,6 @@ function statsTrends() {
     const wdN = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
     const maxI = tr.wd.indexOf(Math.max(...tr.wd));
     h += hcard(ORANGE, "pie", "Tes habitudes", NL, `<div style="font-size:15px;margin-bottom:8px">Tu dépenses le plus le <b>${wdN[maxI]}</b>.</div>${bars(tr.wd.map((v, i) => ({ l: "LMMJVSD"[i], v, on: i === maxI, w: 18 })), ORANGE, 60)}`);
-  }
-  // calendrier de la période
-  if (tr.cur) {
-    const vals = Object.values(tr.days), mx = Math.max(1, ...vals);
-    const lead = (new Date(tr.cur.start + "T12:00").getDay() + 6) % 7;
-    let cells = "LMMJVSD".split("").map((d) => `<div class="h">${d}</div>`).join("") + "<div></div>".repeat(lead);
-    for (let d = tr.cur.start; d <= tr.cur.end; d = addDays(d, 1)) {
-      const v = tr.days[d] || 0, fut = d > todayStr();
-      const a = fut ? 0.05 : v ? 0.15 + 0.85 * (v / mx) : 0.06;
-      cells += `<div style="background:${fut ? "var(--fill)" : `rgba(10,122,255,${a.toFixed(2)})`};color:${a > 0.55 ? "#fff" : fut ? "var(--ink3)" : "inherit"}" title="${esc(fmtDate(d))} : ${esc(eur0(v))}">${+d.slice(8, 10)}</div>`;
-    }
-    h += hcard(BLUE, "cal", "Jour par jour", esc(tr.cur.title), `<div class="cal">${cells}</div>`);
   }
   // étiquettes
   const tags = M.tagTotals(S);
@@ -1928,6 +1892,11 @@ function migrate(s) {
     const st = { rules: add.map(([kw, cat]) => ({ kw, cat })), categories: s.categories };
     for (const t of s.tx || []) { if (t.m) continue; const c = M.categorize(st, t.l, t.a); if (add.some(([, k]) => k === c) && c !== t.c) t.c = c; }
     s.mig047 = 1;
+  }
+  if (!s.mig052) {
+    // 0.52 : les changes en dollars restent hors dépenses, même classés à la main
+    for (const t of s.tx || []) if (M.FX_RX.test(norm(t.l)) && t.c !== "change") t.c = "change";
+    s.mig052 = 1;
   }
   if (!s.mode) s.mode = "simple"; // 0.34 : l'app passe en mode simple (le mode complet reste dans Réglages)
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
