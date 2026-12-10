@@ -176,10 +176,11 @@ button.row:active { background: var(--fill); }
 .cats button.on { box-shadow: inset 0 0 0 2.5px var(--accent); }
 .cats .ic { width: 34px; height: 34px; border-radius: 17px; font-size: 14px; }
 
-.toast { position: fixed; left: 50%; top: calc(var(--safe-t) + 10px); transform: translate(-50%, -160%); z-index: 60;
+.toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 92px); transform: translate(-50%, calc(100% + 120px)); z-index: 60;
   border-radius: 24px; padding: 12px 20px; font-size: 15px; font-weight: 600; transition: transform .5s var(--spring);
   max-width: calc(100% - 32px); text-align: center; }
 .toast.on { transform: translate(-50%, 0); }
+body:has(.sheet) .toast { bottom: calc(var(--safe-b) + 24px); }
 
 .empty { text-align: center; padding: 36px 28px 28px; color: var(--ink2); }
 .empty h3 { color: var(--ink); margin: 14px 0 6px; font-size: 22px; font-weight: 700; }

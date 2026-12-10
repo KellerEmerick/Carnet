@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.16";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.17";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -600,9 +600,12 @@ function closeSheet() {
   const sc = sh.previousElementSibling;
   sh.classList.add("closing");
   [sh, sc].forEach((e) => { if (e) { e.classList.remove("on"); setTimeout(() => e.remove(), 400); } });
-  if (!topSheet()) unlockScroll();
+  if (!topSheet()) { unlockScroll(); reloadIfUpdated(); }
 }
-function closeAll() { document.querySelectorAll(".sheet, .scrim").forEach((e) => e.remove()); unlockScroll(); }
+function closeAll() { document.querySelectorAll(".sheet, .scrim").forEach((e) => e.remove()); unlockScroll(); reloadIfUpdated(); }
+// Une nouvelle version arrivée pendant qu'une fiche était ouverte s'installe dès qu'on la ferme.
+let updateReady = false;
+function reloadIfUpdated() { if (updateReady) setTimeout(async () => { await Store.flush(); location.reload(); }, 420); }
 // Bloque la page derrière une feuille (sur iPhone, overflow:hidden ne suffit pas : le clavier fait remonter la page).
 let lockY = null;
 function lockScroll() {
@@ -1351,7 +1354,7 @@ const hadController = !!(navigator.serviceWorker && navigator.serviceWorker.cont
     navigator.serviceWorker.addEventListener("controllerchange", async () => {
       if (reloaded || !hadController) return;
       reloaded = true; await Store.flush();
-      if (!document.querySelector(".sheet")) location.reload(); else toast("Nouvelle version prête : tire vers le bas pour l’avoir");
+      if (!topSheet()) location.reload(); else { updateReady = true; toast("Mise à jour à la fermeture"); }
     });
   }
 })();

@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.17 | 10 déc. 2026 | Les messages s’affichent en bas (ils ne cachent plus les boutons Créer/Fermer) ; une nouvelle version arrivée pendant qu’une fiche est ouverte s’installe toute seule à sa fermeture |
 | 0.16 | 10 déc. 2026 | Revolut : les morceaux d’un même relevé (périodes, années) sont réunis en un seul compte, solde pris sur la dernière ligne remplie, nombre de lignes non lues affiché, bouton « Copier le diagnostic » (structure du fichier sans tes montants ni libellés) |
 | 0.15 | 10 déc. 2026 | Plus de sélection de texte ni de menu « copier » en maintenant le doigt (sauf dans les champs de saisie) |
 | 0.14 | 10 déc. 2026 | Barre d’onglets : maintenir et glisser le doigt, la pastille suit le doigt et ouvre l’onglet au relâchement · la pastille glisse d’un onglet à l’autre |
