@@ -1,0 +1,4 @@
+
+# captures de test : jamais dans le dépôt (elles peuvent contenir de vraies données)
+/*.png
+!/apercu-*.png

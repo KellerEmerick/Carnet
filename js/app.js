@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.56";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.57";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1589,9 +1589,10 @@ function screenSMois() {
     + `<button class="row" data-a="sLine" data-k="inc"><div class="main" style="color:var(--accent)">Ajouter une rentrée</div></button>`,
   { action: `<span class="muted num" style="font-size:15px">${eur0(r.income)}</span>` });
   // sorties fixes en haut (les mêmes chaque mois), puis les dépenses prévues de ce mois
-  h += section("Fixe chaque mois", `<button class="row" data-a="tab" data-k="charges"><div class="main"><div class="t">Charges fixes</div><div class="s">🔒 ${plural(M.simpleState(S).charges.length, "charge")}</div></div><div class="v">${eur(r.charges)}</div>${chev}</button>`
-    + row("save", "Épargne", "🔒 mise de côté chaque mois", r.save),
-  { action: `<span class="muted num" style="font-size:15px">${eur0(r.charges + r.save)}</span>` });
+  const sp0 = M.simpleState(S);
+  h += `<div class="section"><div class="section-h"><span class="cap" style="font-size:15px">🔒 Fixe chaque mois</span><span class="muted num" style="font-size:13px">${eur0(r.charges + r.save)}</span></div>
+    <div class="group fixmini"><button class="fx" data-a="tab" data-k="charges"><span>Charges fixes <i>· ${plural(sp0.charges.length, "charge")}</i></span><b class="num">${eur0(r.charges)}</b></button>
+    <button class="fx" data-a="sVal" data-k="save"><span>Épargne</span><b class="num">${eur0(r.save)}</b></button></div></div>`;
   h += section("Prévu ce mois-ci", r.exp.length ? r.exp.map((x) => `<button class="row" data-a="sLine" data-k="exp" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v">${eur(x.a)}</div>${chev}</button>`).join("")
     : `<div class="row muted">Rien de prévu pour l’instant</div>`,
   { action: r.exp.length ? `<span class="muted num" style="font-size:15px">${eur0(r.expOther)}</span>` : "", foot: "Courses, sorties, garage, cadeau… ajoute-les avec le gros bouton bleu : le reste se recalcule." });

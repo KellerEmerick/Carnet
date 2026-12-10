@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.57 | 10 déc. 2026 | Mon mois : charges fixes et épargne en petit (🔒 Fixe chaque mois). |
 | 0.56 | 10 déc. 2026 | Compte joint : choix du mois en haut, puis le reste, les courses du mois, et les versements en dernier. |
 | 0.55 | 10 déc. 2026 | Mon mois : un seul bouton pour ajouter une dépense (le + flottant est retiré). Sorties séparées : « Fixe chaque mois » (charges, épargne) en haut, puis « Prévu ce mois-ci ». |
 | 0.54 | 10 déc. 2026 | Plus de mode complet. Prêt immo simplifié (à rembourser, par mois, fin, temps restant). Épargne : option « Argent bloqué » par compte (devinée pour assurance vie, PEL, PEE…) et total dispo tout de suite / bloquée. Actions au-dessus des espèces. |
