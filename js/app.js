@@ -22,7 +22,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.79";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.80";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -454,7 +454,7 @@ function screenPatrimoine() {
   }
   h += `<div class="section"><div class="section-h"><span class="cap">Ajouter</span></div><div class="addgrid">
     <button data-a="newSaving">${ic({ color: BLUE, icon: "coins" }, "round")}<span>Poche Revolut ou livret</span></button>
-    <button data-a="newPortfolio">${ic({ color: GREEN, icon: "trend" }, "round")}<span>Actions</span></button>
+    ${S.features.invest ? `<button data-a="newPortfolio">${ic({ color: GREEN, icon: "trend" }, "round")}<span>Actions</span></button>` : ""}
     <button data-a="newPocket">${ic({ color: "#33A46E", icon: "cash" }, "round")}<span>Espèces</span></button>
     <button data-a="newLoan">${ic({ color: "#5569A0", icon: "key" }, "round")}<span>Prêt immo</span></button></div></div>`;
   const hid = S.accounts.filter((a) => a.hidden && !a.closed);
@@ -1694,7 +1694,7 @@ function screenSetup() {
   const sp = M.simpleState(S), st = ui.setup || 1;
   if (st === 1) {
     const g0 = S.tx.length ? Math.round(M.salaryInfo(S).amount || 0) : 0, guess = sp.salaryBrut || sp.salary || (g0 >= 800 ? g0 : 0);
-    return `<div class="welcome">${stepTag(1)}<h1>Ton salaire</h1><p>Ton salaire fixe, chaque mois, sans les primes.</p>
+    return `<div class="welcome">${stepTag(1)}<h1>Ton salaire</h1><p>Ton salaire fixe, chaque mois${S.features.primes ? ", sans les primes" : ""}.</p>
       <div class="section">${amountField(guess ? String(guess).replace(".", ",") : "")}</div>
       <div class="section"><div class="group"><label class="row"><div class="main"><div class="t">C’est le brut</div><div class="s">L’app calcule le net (22 % de cotisations, à ajuster ensuite)</div></div><span class="switch"><input type="checkbox" name="brut" ${sp.salaryBrut ? "checked" : ""}><i></i></span></label></div></div>
       ${S.features.primes ? `<p class="foot" style="text-align:center;margin:0 32px 20px">Tes primes changent : tu les ajouteras chaque mois.</p>` : ""}
@@ -1907,7 +1907,7 @@ function salarySheet() {
       <div class="field"><label>Cotisations</label><input name="cotis" inputmode="decimal" value="${String(rt.cotis).replace(".", ",")}"><span class="muted">%</span></div>
       <div class="field"><label>Impôt à la source</label><input name="pas" inputmode="decimal" value="${String(rt.pas).replace(".", ",")}"><span class="muted">%</span></div></div>
       <label class="row"><div class="main"><div class="t">Tous les mois</div><div class="s">Ton salaire fixe</div></div><span class="switch"><input type="checkbox" name="all" ${!r.salaryOverride ? "checked" : ""}><i></i></span></label>`,
-    { foot: "Salaire sans les primes : elles s’ajoutent en plus, sur leur propre ligne. Cotisations : environ 22 % pour un salarié du privé, 25 % pour un cadre. Impôt à la source : le taux sur ta fiche de paie. Les taux servent aussi pour les primes." }), {
+    { foot: (S.features.primes ? "Salaire sans les primes : elles s’ajoutent en plus, sur leur propre ligne. " : "") + "Cotisations : environ 22 % pour un salarié du privé, 25 % pour un cadre. Impôt à la source : le taux sur ta fiche de paie. Les taux servent aussi pour les primes." }), {
     done: () => {
       const v = Math.abs(num(sheetVal("a", sh))), brut = sh.querySelector('[name="brut"]').checked;
       if (brut) S.primeRates = { cotis: num(sheetVal("cotis", sh)), pas: num(sheetVal("pas", sh)) };
@@ -2270,7 +2270,7 @@ function migrate(s) {
     s.mig052 = 1;
   }
   s.mode = "simple"; // 0.54 : le mode complet n'existe plus // 0.34 : l'app passe en mode simple (le mode complet reste dans Réglages)
-  if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
+  if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes, invest: PROFILES[s.profile].features.invest };
   return s;
 }
 const hadController = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
