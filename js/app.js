@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.34";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.35";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1563,7 +1563,7 @@ function screenSMois() {
     <button class="iconbtn" data-a="sMonth" data-k="1" aria-label="Mois suivant">${icon("chev", 18, 2.6)}</button></div>`;
   const per = Math.max(0, r.left) / daysIn(m);
   h += `<div class="sum"><div class="lbl">Il te reste pour vivre</div><div class="big ${r.left < 0 ? "bad" : ""}">${eur0(r.left)}</div>
-    <div class="per">soit <b class="num">${eur0(per * 7)} par semaine</b> · ${eur0(per)} par jour</div></div>`;
+    <div class="per">sur <b class="num">${eur0(r.income)}</b> de rentrées ce mois-ci</div></div>`;
   // barre : où part la paie
   if (r.income > 0) {
     const seg = [[r.charges, "#5E6AD2", "Charges"], [r.save, BLUE, "Épargne"], [r.expOther, ORANGE, "En plus"], [Math.max(0, r.left), GREEN, "Pour vivre"]].filter((x) => x[0] > 0);
