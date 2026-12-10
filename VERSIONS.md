@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.61 | 10 déc. 2026 | Le bandeau sombre du haut n’apparaît plus quand on est tout en haut de l’écran (vérifié aussi à la fin du défilement et au retour dans l’app). |
 | 0.60 | 10 déc. 2026 | Prêt immo : plusieurs prêts saisis à la main (« Ajouter un autre prêt »), mensualités et restant dû additionnés ; mensualité exacte facultative. |
 | 0.59 | 10 déc. 2026 | Prêt immo : import des tableaux d’amortissement PDF (un par prêt), restant dû exact chaque mois, détail par prêt. La charge fixe « Prêt immo » suit la mensualité. |
 | 0.58 | 10 déc. 2026 | Stats : le crédit immo affiche la mensualité actuelle (fixe), plus une moyenne faussée par les débuts du prêt. |

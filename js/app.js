@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.60";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.61";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -602,8 +602,18 @@ let suppressClick = 0;
 addEventListener("contextmenu", (e) => { if (e.target.closest && e.target.closest(".tabbar, button, .row, .hc")) e.preventDefault(); });
 
 function rerender() { ui.keepScroll = true; render(); }
-function onScroll() { document.querySelector(".nav")?.classList.toggle("scrolled", window.scrollY > 44); }
+/** Bandeau du haut : seulement quand le grand titre est passé dessous (pas d'ombre sombre quand on est tout en haut). */
+function onScroll() {
+  const nav = document.querySelector(".nav");
+  if (!nav) return;
+  const h1 = document.querySelector("#app .titlebar h1");
+  const navB = nav.getBoundingClientRect().bottom;
+  const on = h1 ? h1.getBoundingClientRect().bottom < navB - 4 : window.scrollY > 44;
+  nav.classList.toggle("scrolled", on && window.scrollY > 8);
+}
 window.addEventListener("scroll", onScroll, { passive: true });
+for (const ev of ["scrollend", "touchend", "resize", "pageshow"]) window.addEventListener(ev, () => requestAnimationFrame(onScroll), { passive: true });
+document.addEventListener("visibilitychange", () => requestAnimationFrame(onScroll));
 
 function commit(msg) { M.snapshot(S); Store.save(S); rerender(); if (msg) toast(msg); }
 
