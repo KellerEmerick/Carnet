@@ -112,7 +112,7 @@ export function defaultRules() {
 
 /** Profils : chacun son téléphone, ses données et ses fonctions. */
 export const PROFILES = {
-  emerick: { name: "Émerick", features: { patrimoine: true, credit: true, invest: true, joint: true, primes: true } },
+  emerick: { name: "Emerick", features: { patrimoine: true, credit: true, invest: true, joint: true, primes: true } },
   anais: { name: "Anaïs", features: { patrimoine: false, credit: false, invest: false, joint: true, primes: false } },
 };
 

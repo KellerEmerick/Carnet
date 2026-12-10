@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.36";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.37";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1581,7 +1581,7 @@ function screenSMois() {
   if (isCur && (needP || needC)) h += banner(GREEN, "plus", `Ajoute ${needP && needC ? "ta prime et ta CAF" : needP ? "ta prime" : "ta CAF"} de ${monthLabel(m).split(" ")[0].toLowerCase()}`, needC && !needP ? "Prime d’activité : le montant est gardé 3 mois" : "Mets 0 s’il n’y en a pas ce mois-ci", `data-a="sVal" data-k="${needP ? "prime" : "caf"}"`);
   const row = (k, t, s, v, opt = "") => `<button class="row" data-a="sVal" data-k="${k}" ${opt}><div class="main"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div><div class="v ${v == null ? "warn" : ""}">${v == null ? "à indiquer" : eur(v)}</div>${chev}</button>`;
   h += section("Rentrées", row("salary", "Salaire", r.salaryOverride ? "changé ce mois-ci" : "fixe", r.salary)
-    + (S.features.primes ? row("prime", "Primes", "", r.primeSet ? r.prime : null) : "")
+    + (S.features.primes ? row("prime", "Primes", r.primeSet && (M.simpleState(S).months[m] || {}).primeBrut ? `${eur(M.simpleState(S).months[m].primeBrut)} brut · net calculé` : "montant brut", r.primeSet ? r.prime : null) : "")
     + row("caf", "CAF", r.cafSet ? (r.cafFrom === m ? "gardée 3 mois" : `reprise de ${monthLabel(r.cafFrom).split(" ")[0].toLowerCase()}`) : "prime d’activité, tous les 3 mois", r.cafSet ? r.caf : null)
     + r.inc.map((x) => `<button class="row" data-a="sLine" data-k="inc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v pos">${eur(x.a)}</div>${chev}</button>`).join("")
     + `<button class="row" data-a="sLine" data-k="inc"><div class="main" style="color:var(--accent)">Ajouter une rentrée</div></button>`,
@@ -1595,6 +1595,7 @@ function screenSMois() {
 }
 A.sMonth = (d) => { ui.sMonth = shiftMonth(ui.sMonth || curMonth(), +d.k); rerender(); };
 A.sVal = (d) => {
+  if (d.k === "prime") return primeBrutSheet();
   const m = ui.sMonth || curMonth(), r = M.simpleMonth(S, m), sp = M.simpleState(S), k = d.k;
   const T = { salary: "Salaire", prime: "Primes", caf: "CAF", save: "Épargne" }[k];
   const cur = { salary: r.salary, prime: r.primeSet ? r.prime : "", caf: r.cafSet ? r.caf : "", save: r.save }[k];
@@ -1611,6 +1612,34 @@ A.sVal = (d) => {
     },
   });
 };
+/** Primes : on donne le brut, le net se calcule (cotisations + impôt à la source). */
+function primeBrutSheet() {
+  const m = ui.sMonth || curMonth(), o = sm(m), r = S.primeRates;
+  const brut0 = o.primeBrut != null ? o.primeBrut : "";
+  const sh = openSheet("Primes · " + monthLabel(m).split(" ")[0].toLowerCase(), `<p class="foot" style="text-align:center;margin:0 20px 4px">Montant brut, comme sur la fiche de paie</p>` + amountField(brut0 === "" ? "" : String(brut0).replace(".", ","))
+    + section("", `<div class="row"><div class="main"><div class="t">Net</div></div><div class="v pos net">—</div></div>
+      <div class="field"><label>Cotisations</label><input name="cotis" inputmode="decimal" value="${String(r.cotis).replace(".", ",")}"><span class="muted">%</span></div>
+      <div class="field"><label>Impôt à la source</label><input name="pas" inputmode="decimal" value="${String(r.pas).replace(".", ",")}"><span class="muted">%</span></div>`,
+    { foot: "Net = brut − cotisations (environ 22 % pour un salarié du privé, 25 % pour un cadre) − ton taux de prélèvement à la source (sur ta fiche de paie). Les taux sont gardés pour les prochains mois. Mets 0 s’il n’y a pas de prime ce mois-ci." }), {
+    done: () => {
+      const brut = Math.abs(num(sheetVal("a", sh)));
+      S.primeRates = { cotis: num(sheetVal("cotis", sh)), pas: num(sheetVal("pas", sh)) };
+      const net = M.primeNet(S, brut);
+      o.primeBrut = brut; o.prime = net;
+      S.primes = (S.primes || []).filter((p) => p.month !== m);
+      if (brut) S.primes.push({ id: uid(), month: m, brut, net });
+      S.primes.sort((a, b) => (a.month < b.month ? 1 : -1));
+      commit(brut ? `Prime nette : ${eur(net)}` : "Enregistré");
+    },
+  });
+  const calc = () => {
+    const brut = Math.abs(num(sheetVal("a", sh)));
+    const net = M.primeNet({ primeRates: { cotis: num(sheetVal("cotis", sh)), pas: num(sheetVal("pas", sh)) } }, brut);
+    sh.querySelector(".net").textContent = brut ? eur(net) : "—";
+  };
+  sh.addEventListener("input", calc); calc();
+}
+
 A.sLine = (d) => {
   const m = ui.sMonth || curMonth(), o = sm(m), list = (o[d.k] = o[d.k] || []);
   const x = d.id ? list.find((y) => y.id === d.id) : null;
