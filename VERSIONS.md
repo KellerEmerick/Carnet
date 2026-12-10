@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.75 | 10 déc. 2026 | Pétrole un peu plus vif |
 | 0.74 | 10 déc. 2026 | Couleurs un peu plus vives (mêmes tons) |
 | 0.73 | 10 déc. 2026 | Couleurs adoucies pour aller avec le pétrole (vert, orange, rouge, catégories) |
 | 0.72 | 10 déc. 2026 | Icônes des onglets dans le style du logo ; Réglages → Apparence : Auto, Clair ou Sombre |

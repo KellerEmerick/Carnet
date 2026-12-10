@@ -21,9 +21,9 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/icon-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.74";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.75";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
-const BLUE = "#12808E", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
+const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
 const ui = { tab: "home", page: null, q: "", acc: "all", pIdx: null, jMonth: null, statsView: "trends", opsLimit: 150, diag: [] };
 const app = document.getElementById("app");
@@ -2180,6 +2180,11 @@ function migrate(s) {
     const walk = (o) => { if (!o || typeof o !== "object") return; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) && CM[v.toUpperCase()]) o[k] = CM[v.toUpperCase()]; else if (typeof v === "object" && k !== "tx") walk(v); } };
     walk(s.categories); walk(s.accounts); walk(s.simple); walk(s.charges); walk(s.goals);
     s.mig072 = 1;
+  }
+  if (!s.mig075) {
+    // 0.75 : le pétrole un peu plus vif (couleur Épargne enregistrée)
+    for (const c of s.categories || []) if (/^#12808E$/i.test(c.color || "")) c.color = "#0990A1";
+    s.mig075 = 1;
   }
   if (!s.mig073) {
     // 0.74 : mêmes tons, un peu plus vifs

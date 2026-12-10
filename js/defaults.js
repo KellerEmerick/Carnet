@@ -28,7 +28,7 @@ const CATS = [
   ["virements", "Virements", "#77BBD5", "swap"], ["wero", "Wero", "#E2B941", "phone"],
   ["frais", "Frais bancaires", "#8E7F6F", "bank"], ["change", "Change de devise", "#58BAB1", "currency"],
   ["versjoint", "Versement compte joint", "#22A59B", "swap"], ["credit", "Crédit immo", "#374E76", "key"],
-  ["epargne", "Épargne", "#12808E", "coins"], ["dd", "Total carte différée", "#9A8F80", "card"],
+  ["epargne", "Épargne", "#0990A1", "coins"], ["dd", "Total carte différée", "#9A8F80", "card"],
   ["interne", "Entre mes comptes", "#8E8E93", "swap"], ["revenus", "Salaire", "#289B69", "in"], ["aides", "Autres revenus (CAF…)", "#33A194", "gift"],
   ["autre", "Non classé", "#A2A2A8", "dots"],
 ];

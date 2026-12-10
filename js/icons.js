@@ -107,7 +107,7 @@ export const CAT_ICONS = [
   "house", "sofa", "hammer", "wrench", "bolt", "plug", "wifi", "phone", "tv",
   "play", "film", "ticket", "music", "game", "book", "grad", "palette", "camera", "dice",
   "briefcase", "shield", "doc", "bank", "percent", "trend", "coins", "key", "cash", "card", "currency", "swap", "handheart", "in", "star", "dots"];
-export const CAT_COLORS = ["#33A46E", "#3490BD", "#12808E", "#656AAD", "#8965B6", "#CB637A", "#D24F36", "#DA8A34", "#D29D35", "#B0794B", "#22A59B", "#7C7C84",
+export const CAT_COLORS = ["#33A46E", "#3490BD", "#0990A1", "#656AAD", "#8965B6", "#CB637A", "#D24F36", "#DA8A34", "#D29D35", "#B0794B", "#22A59B", "#7C7C84",
   "#E2B941", "#8EBA53", "#58BAB1", "#77BBD5", "#2A557C", "#795F9B", "#D05062", "#E07E63", "#C7A27C", "#5E7387", "#2C3E50", "#4A7E64"];
 
 export function icon(name, size = 22, sw = 2, color = "currentColor") {
