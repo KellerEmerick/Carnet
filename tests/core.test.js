@@ -320,3 +320,13 @@ test("mode simple : la CAF revient 3 mois", () => {
   assert.equal(M.simpleMonth(s, "2026-12").cafFrom, "2026-10");
   assert.equal(M.simpleMonth(s, "2027-01").cafSet, false);
 });
+
+test("mode simple : rentrée de chaque mois", () => {
+  const s = emptyState();
+  const sp = M.simpleState(s);
+  sp.salary = 1000; sp.incomes.push({ id: "p", name: "Pension", amount: 200, from: "2026-12" });
+  assert.equal(M.simpleMonth(s, "2026-11").income, 1000);
+  assert.equal(M.simpleMonth(s, "2027-03").income, 1200);
+  sp.months["2027-03"] = { incOff: ["p"] };
+  assert.equal(M.simpleMonth(s, "2027-03").income, 1000);
+});

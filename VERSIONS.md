@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.38 | 10 déc. 2026 | Rentrées de chaque mois (« Tous les mois » en ajoutant une rentrée) : montant modifiable, « Pas ce mois-ci », « Ne revient plus » |
 | 0.37 | 10 déc. 2026 | « Emerick » sans accent ; primes saisies en brut, net calculé tout seul (cotisations et impôt à la source réglables dans la même fiche) |
 | 0.36 | 10 déc. 2026 | CAF gardée 3 mois (déclaration trimestrielle) ; primes seulement pour Émerick ; onglet Stats en mode simple, nourri par les relevés des mois passés ; « Prévoir une dépense » dans Mon mois |
 | 0.35 | 10 déc. 2026 | Mon mois : plus de calcul par jour ni par semaine, seulement le reste du mois |

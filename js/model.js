@@ -653,6 +653,7 @@ export function simpleState(state) {
   state.simple = state.simple || { setup: false, salary: 0, save: 0, charges: [], months: {} };
   state.simple.months = state.simple.months || {};
   state.simple.charges = state.simple.charges || [];
+  state.simple.incomes = state.simple.incomes || []; // rentrées de chaque mois (pension, loyer perçu…)
   return state.simple;
 }
 /** Une charge « par an » compte pour 1/12 chaque mois. */
@@ -669,12 +670,14 @@ export function simpleMonth(state, m) {
   if (cafSet) caf = Number(d.caf) || 0;
   else for (let i = 1; i <= 2; i++) { const pm = shiftMonth(m, -i), x = sp.months[pm]; if (x && x.caf != null) { caf = Number(x.caf) || 0; cafSet = true; cafFrom = pm; break; } }
   const inc = d.inc || [], exp = d.exp || [];
-  const incOther = r2(inc.reduce((s, x) => s + (Number(x.a) || 0), 0));
+  const off = d.incOff || [];
+  const incMonthly = sp.incomes.filter((x) => !off.includes(x.id) && (!x.from || x.from <= m));
+  const incOther = r2(inc.reduce((s, x) => s + (Number(x.a) || 0), 0) + incMonthly.reduce((s, x) => s + (Number(x.amount) || 0), 0));
   const expOther = r2(exp.reduce((s, x) => s + (Number(x.a) || 0), 0));
   const save = d.save != null ? Number(d.save) : Number(sp.save) || 0;
   const charges = d.charges != null ? Number(d.charges) : chargesTotal(state);
   const income = r2(salary + prime + caf + incOther);
   const left = r2(income - charges - save - expOther);
-  return { m, salary, prime, caf, inc, exp, incOther, expOther, save, charges, income, left,
+  return { m, salary, prime, caf, inc, exp, incMonthly, incOther, expOther, save, charges, income, left,
     primeSet: d.prime != null, cafSet, cafFrom, salaryOverride: d.salary != null };
 }

@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.37";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.38";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1583,6 +1583,8 @@ function screenSMois() {
   h += section("Rentrées", row("salary", "Salaire", r.salaryOverride ? "changé ce mois-ci" : "fixe", r.salary)
     + (S.features.primes ? row("prime", "Primes", r.primeSet && (M.simpleState(S).months[m] || {}).primeBrut ? `${eur(M.simpleState(S).months[m].primeBrut)} brut · net calculé` : "montant brut", r.primeSet ? r.prime : null) : "")
     + row("caf", "CAF", r.cafSet ? (r.cafFrom === m ? "gardée 3 mois" : `reprise de ${monthLabel(r.cafFrom).split(" ")[0].toLowerCase()}`) : "prime d’activité, tous les 3 mois", r.cafSet ? r.caf : null)
+    + r.incMonthly.map((x) => `<button class="row" data-a="sInc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">tous les mois</div></div><div class="v pos">${eur(x.amount)}</div>${chev}</button>`).join("")
+    + M.simpleState(S).incomes.filter((x) => ((M.simpleState(S).months[m] || {}).incOff || []).includes(x.id)).map((x) => `<button class="row" data-a="sIncOn" data-id="${x.id}" style="opacity:.55"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">pas ce mois-ci · toucher pour la remettre</div></div><div class="v">${eur(x.amount)}</div></button>`).join("")
     + r.inc.map((x) => `<button class="row" data-a="sLine" data-k="inc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.l)}</div></div><div class="v pos">${eur(x.a)}</div>${chev}</button>`).join("")
     + `<button class="row" data-a="sLine" data-k="inc"><div class="main" style="color:var(--accent)">Ajouter une rentrée</div></button>`,
   { action: `<span class="muted num" style="font-size:15px">${eur0(r.income)}</span>` });
@@ -1645,16 +1647,40 @@ A.sLine = (d) => {
   const x = d.id ? list.find((y) => y.id === d.id) : null;
   const sh = openSheet(d.k === "inc" ? "Rentrée en plus" : x ? "Dépense prévue" : "Prévoir une dépense", amountField(x ? String(x.a).replace(".", ",") : "")
     + section("", `<div class="field"><label>Pour</label><input name="l" value="${esc(x ? x.l : "")}" placeholder="${d.k === "inc" ? "Ex. Remboursement" : "Ex. Garage"}"></div>`)
+    + (!x && d.k === "inc" ? section("", `<label class="row"><div class="main"><div class="t">Tous les mois</div><div class="s">Revient chaque mois à partir de celui-ci</div></div><span class="switch"><input type="checkbox" name="monthly"><i></i></span></label>`) : "")
     + (x ? `<div class="section"><button class="btn danger" data-a="sLineDel" data-k="${d.k}" data-id="${x.id}">Supprimer</button></div>` : ""), {
     doneLabel: x ? "OK" : "Ajouter",
     done: () => {
       const a = Math.abs(num(sheetVal("a", sh)));
       if (!a) { toast("Indique un montant"); return false; }
       const l = sheetVal("l", sh) || (d.k === "inc" ? "Rentrée" : "Dépense");
+      if (!x && sh.querySelector('[name="monthly"]')?.checked) { M.simpleState(S).incomes.push({ id: uid(), name: l, amount: a, from: m }); commit("Ajoutée tous les mois"); return; }
       if (x) Object.assign(x, { a, l }); else list.push({ id: uid(), a, l });
       commit(x ? "Modifié" : "Ajouté");
     },
   });
+};
+// rentrée de chaque mois : changer le montant, l'arrêter, ou la sauter ce mois-ci
+A.sInc = (d) => {
+  const m = ui.sMonth || curMonth(), sp = M.simpleState(S), x = sp.incomes.find((y) => y.id === d.id);
+  const sh = openSheet(x.name, amountField(String(x.amount).replace(".", ","))
+    + section("", `<div class="field"><label>Pour</label><input name="l" value="${esc(x.name)}"></div>`, { foot: "Le montant change pour tous les mois." })
+    + `<div class="section" style="display:flex;flex-direction:column;gap:10px"><button class="btn tinted" data-a="sIncSkip" data-id="${x.id}">Pas ce mois-ci</button><button class="btn danger" data-a="sIncDel" data-id="${x.id}">Ne revient plus</button></div>`, {
+    done: () => {
+      const a = Math.abs(num(sheetVal("a", sh)));
+      if (!a) { toast("Indique un montant"); return false; }
+      Object.assign(x, { amount: a, name: sheetVal("l", sh) || x.name }); commit("Modifiée");
+    },
+  });
+};
+A.sIncSkip = (d) => { const o = sm(ui.sMonth || curMonth()); o.incOff = [...(o.incOff || []), d.id]; closeAll(); commit("Pas comptée ce mois-ci"); };
+A.sIncOn = (d) => { const o = sm(ui.sMonth || curMonth()); o.incOff = (o.incOff || []).filter((y) => y !== d.id); commit("Remise ce mois-ci"); };
+A.sIncDel = (d) => {
+  // elle s'arrête à partir de ce mois-ci : les mois d'avant gardent leur montant
+  const m = ui.sMonth || curMonth(), sp = M.simpleState(S), x = sp.incomes.find((y) => y.id === d.id);
+  sp.incomes = sp.incomes.filter((y) => y.id !== d.id);
+  for (let pm = x.from || m; pm < m; pm = shiftMonth(pm, 1)) { const o = sm(pm); o.inc = [...(o.inc || []), { id: uid(), l: x.name, a: x.amount }]; }
+  closeAll(); commit("Ne revient plus");
 };
 A.sLineDel = (d) => { const o = sm(ui.sMonth || curMonth()); o[d.k] = (o[d.k] || []).filter((y) => y.id !== d.id); closeAll(); commit("Supprimé"); };
 
