@@ -10,6 +10,7 @@ import * as M from "./model.js";
 import * as Store from "./store.js";
 import { parseApplePay, searchSymbol, fetchPrice } from "./extras.js";
 import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
+import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Comptes";
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
@@ -121,7 +122,7 @@ function screenHome() {
   let h = titlebar("Résumé", { pre: esc(date.charAt(0).toUpperCase() + date.slice(1)), acts: eyeBtn() + avatarBtn() });
   if (!S.accounts.length) {
     return h + `<div class="empty"><span class="ic" style="--c:${BLUE}">${icon("doc")}</span><h3>Bonjour ${esc(name)}</h3>
-      <p>Télécharge le relevé de chaque compte sur l’app de ta banque (CSV ou Excel), puis importe-les ici, tous d’un coup.</p></div>
+      <p>Télécharge le relevé de chaque compte sur l’app de ta banque (CSV, Excel ou PDF), puis importe-les ici, tous d’un coup.</p></div>
       <div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer mes relevés</button></div>
       <div class="section"><button class="btn tinted" data-a="addAccount">Ajouter un compte à la main</button></div>`;
   }
@@ -562,7 +563,7 @@ function catGrid(sel, only = null) {
 function pickFile(accept, multiple = false) {
   return new Promise((res) => {
     const i = document.createElement("input");
-    i.type = "file"; i.accept = accept; i.multiple = multiple;
+    i.type = "file"; if (accept) i.accept = accept; i.multiple = multiple;
     i.onchange = () => res([...i.files]);
     i.click();
   });
@@ -598,11 +599,16 @@ const A = {
   pickCat: (d, el) => { el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el)); el.closest(".sheet").dataset.cat = d.id; },
 
   import: async () => {
-    const files = await pickFile(".csv,.xlsx,.xls,.txt,.html,.htm,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", true);
+    // pas de filtre : sur iPhone, un filtre trop strict grise certains fichiers (CSV Revolut…)
+    const files = await pickFile("", true);
     if (!files.length) return;
     const found = [], errors = [];
     for (const f of files) {
-      try { for (const r of analyse(await readBankFile(await f.arrayBuffer(), f.name), f.name)) found.push({ file: f.name, res: r }); }
+      try {
+        const buf = await f.arrayBuffer();
+        const res = isPdf(buf) ? await readPdf(buf, f.name) : analyse(await readBankFile(buf, f.name), f.name);
+        for (const r of res) found.push({ file: f.name, res: r });
+      }
       catch (e) { errors.push(f.name + " : " + e.message); }
     }
     if (!found.length) { openSheet("Import impossible", section("", errors.map((e) => `<div class="row">${esc(e)}</div>`).join(""))); return; }
@@ -682,7 +688,7 @@ const A = {
 // ------------------------------------------------------------------ feuilles détaillées
 function importSheet(found, errors) {
   const accOpts = (sel) => S.accounts.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("") + `<option value="new" ${sel === "new" ? "selected" : ""}>Nouveau compte…</option>`;
-  const items = found.map((f) => { const m = M.matchAccount(S, f.res); return { ...f, acc: m ? m.id : "new", name: f.res.bank || f.file.replace(/\.[^.]+$/, ""), type: f.res.type }; });
+  const items = found.map((f) => { const m = M.matchAccount(S, f.res); return { ...f, acc: m ? m.id : "new", name: f.res.type === "livret" ? "Livret" + (f.res.bank ? " " + f.res.bank : "") : f.res.bank || f.file.replace(/\.[^.]+$/, ""), type: f.res.type }; });
   const body = `<div style="height:6px"></div>` + items.map((it, i) => {
     const ds = it.res.tx.map((t) => t.d).sort();
     return `<div class="section"><div class="section-h"><span class="cap">${esc(it.file)}</span></div><div class="group">

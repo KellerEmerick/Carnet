@@ -1,0 +1,157 @@
+// Lecture des relevés en PDF (Caisse d'Épargne, Revolut…), entièrement dans le téléphone.
+// pdf.js (Mozilla) extrait le texte avec sa position ; on reconstruit les lignes et les colonnes Débit / Crédit.
+import { norm } from "./util.js";
+import { parseAmount } from "./parse.js";
+
+export const isPdf = (buf) => { const b = new Uint8Array(buf.slice(0, 5)); return b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46; };
+
+/** Lit un PDF et renvoie, comme analyse(), un résultat par compte trouvé. */
+export async function readPdf(buf, fileName = "") {
+  const pdfjs = await import("./vendor/pdf.min.mjs");
+  if (typeof window !== "undefined") pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
+  let doc;
+  try { doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise; }
+  catch (e) {
+    if (e && e.name === "PasswordException") throw new Error("Ce PDF est protégé par un mot de passe.");
+    throw new Error("Ce PDF n’a pas pu être ouvert.");
+  }
+  const pages = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const tc = await page.getTextContent();
+    pages.push(tc.items.filter((it) => it.str && it.str.trim()).map((it) => ({ s: it.str, x: it.transform[4], y: it.transform[5], w: it.width, h: Math.abs(it.transform[3]) || 9 })));
+  }
+  return analysePdf(pages, fileName);
+}
+
+// ------------------------------------------------------------------ analyse (testable sans pdf.js)
+const MONTHS_FR = { JANV: 1, JANVIER: 1, FEVR: 2, FEV: 2, FEVRIER: 2, MARS: 3, AVR: 4, AVRIL: 4, MAI: 5, JUIN: 6, JUIL: 7, JUILLET: 7, AOUT: 8, SEPT: 9, SEPTEMBRE: 9, OCT: 10, OCTOBRE: 10, NOV: 11, NOVEMBRE: 11, DEC: 12, DECEMBRE: 12,
+  JAN: 1, JANUARY: 1, FEB: 2, FEBRUARY: 2, MAR: 3, MARCH: 3, APR: 4, APRIL: 4, MAY: 5, JUN: 6, JUNE: 6, JUL: 7, JULY: 7, AUG: 8, AUGUST: 8, SEP: 9, SEPTEMBER: 9, OCTOBER: 10, NOVEMBER: 11, DECEMBER: 12 };
+const AMOUNT_RE = /^[+\-−]?\s?\d{1,3}(?:[\s  .]?\d{3})*,\d{2}(?:\s?€)?$|^[+\-−]?\s?€?\d{1,3}(?:,?\d{3})*\.\d{2}(?:\s?€)?$/;
+const isAmount = (s) => AMOUNT_RE.test(s.trim());
+const pad = (n) => String(n).padStart(2, "0");
+
+/** Date en début de texte : 12/11, 12/11/2026, 12.11.26, 3 nov. 2026, Nov 3, 2026. */
+function leadDate(text) {
+  let m = text.match(/^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?(?!\d)/);
+  if (m && +m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12) return { d: +m[1], m: +m[2], y: m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : null, len: m[0].length };
+  const n = norm(text);
+  m = n.match(/^(\d{1,2})\s+([A-Z]+)\.?\s+(\d{4})/);
+  if (m && MONTHS_FR[m[2]]) return { d: +m[1], m: MONTHS_FR[m[2]], y: +m[3], len: m[0].length };
+  m = n.match(/^([A-Z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/);
+  if (m && MONTHS_FR[m[1]]) return { d: +m[2], m: MONTHS_FR[m[1]], y: +m[3], len: m[0].length };
+  return null;
+}
+
+/** Regroupe les morceaux de texte en lignes (même hauteur), puis colle les morceaux voisins. */
+function toLines(items) {
+  const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines = [];
+  for (const it of sorted) {
+    const l = lines.find((x) => Math.abs(x.y - it.y) <= Math.max(2.5, it.h * 0.35));
+    if (l) l.items.push(it); else lines.push({ y: it.y, h: it.h, items: [it] });
+  }
+  for (const l of lines) {
+    l.items.sort((a, b) => a.x - b.x);
+    const toks = [];
+    for (const it of l.items) {
+      const last = toks[toks.length - 1];
+      const gap = last ? it.x - (last.x + last.w) : 99;
+      if (last && gap < Math.max(1.2, it.h * 0.18)) { last.s += it.s; last.w = it.x + it.w - last.x; }
+      else if (last && gap < it.h * 0.6 && !(isAmount(it.s) || isAmount(last.s))) { last.s += " " + it.s; last.w = it.x + it.w - last.x; }
+      else toks.push({ ...it });
+    }
+    l.toks = toks.map((t) => ({ ...t, s: t.s.replace(/\s+/g, " ").trim(), cx: t.x + t.w / 2, r: t.x + t.w })).filter((t) => t.s);
+    l.text = l.toks.map((t) => t.s).join(" ");
+  }
+  return lines.sort((a, b) => b.y - a.y);
+}
+
+export function analysePdf(pages, fileName = "") {
+  const allLines = pages.map(toLines);
+  const fullText = norm(allLines.flat().map((l) => l.text).join("\n"));
+  if (fullText.replace(/\s/g, "").length < 20) throw new Error("Ce PDF ne contient pas de texte (c’est sans doute une image scannée).");
+  const bank = /CAISSE D.?EPARGNE/.test(fullText) ? "Caisse d’Épargne" : /REVOLUT/.test(fullText) ? "Revolut" : /CREDIT AGRICOLE/.test(fullText) ? "Crédit Agricole"
+    : /\bLCL\b|CREDIT LYONNAIS/.test(fullText) ? "LCL" : "";
+  // fin de période : « au 30/11/2026 », sinon la date complète la plus récente
+  const full = [...fullText.matchAll(/(\d{2})[/.](\d{2})[/.](\d{4})/g)].map((m) => `${m[3]}-${m[2]}-${m[1]}`).filter((d) => d >= "2000" && d <= "2100").sort();
+  const au = [...fullText.matchAll(/\bAU\s+(\d{2})[/.](\d{2})[/.](\d{4})/g)].map((m) => `${m[3]}-${m[2]}-${m[1]}`).sort();
+  const end = au.length ? au[au.length - 1] : full.length ? full[full.length - 1] : new Date().toISOString().slice(0, 10);
+  const endT = Date.parse(end);
+  const toIso = (dt) => {
+    let y = dt.y;
+    if (!y) { y = +end.slice(0, 4); if (Date.parse(`${y}-${pad(dt.m)}-${pad(dt.d)}`) > endT + 20 * 864e5) y--; }
+    return `${y}-${pad(dt.m)}-${pad(dt.d)}`;
+  };
+
+  const sections = [];
+  let sec = null, cols = null, last = null, lastLine = null;
+  const newSection = (title, ident) => { sec = { title, ident, tx: [], balances: [] }; sections.push(sec); last = null; };
+  for (const lines of allLines) {
+    last = null; lastLine = null;
+    for (const l of lines) {
+      const n = norm(l.text);
+      // nouveau compte dans le relevé
+      const acc = n.match(/\b(COMPTE|LIVRET|LDD|LDDS|LEP|PEL|CEL|EPARGNE)\b[^|]{0,60}?\bN\s?[°O]?\s*:?\s*(\d[\d ]{6,}\d)/);
+      if (acc) {
+        const ident = acc[2].replace(/\s/g, "");
+        if (!sec || (sec.ident && sec.ident !== ident) || sec.tx.length) { if (!sec || sec.ident !== ident) newSection(n.slice(0, 80), ident); }
+        else { sec.ident = ident; sec.title = n.slice(0, 80); }
+        continue;
+      }
+      // en-tête de colonnes
+      if (/(DEBIT|SORTANT|MONEY OUT|RETRAIT)/.test(n) && /(CREDIT|ENTRANT|MONEY IN|DEPOT)/.test(n)) {
+        const f = (re) => { const t = l.toks.find((t) => re.test(norm(t.s))); return t ? t.cx : null; };
+        cols = { deb: f(/DEBIT|SORTANT|MONEY OUT|RETRAIT/), cre: f(/CREDIT|ENTRANT|MONEY IN|DEPOT/), bal: f(/^(SOLDE|BALANCE)$/) };
+        last = null; continue;
+      }
+      if (!sec) newSection("", "");
+      const amounts = l.toks.filter((t) => isAmount(t.s) && !(cols && cols.bal != null && Math.abs(t.cx - cols.bal) < Math.min(Math.abs(t.cx - (cols.cre ?? 1e9)), Math.abs(t.cx - (cols.deb ?? 1e9)))));
+      const sign = (t) => {
+        if (/^[\-−]/.test(t.s)) return -1;
+        if (/^\+/.test(t.s)) return 1;
+        if (cols && cols.deb != null && cols.cre != null) return Math.abs(t.cx - cols.cre) < Math.abs(t.cx - cols.deb) ? 1 : -1;
+        return -1;
+      };
+      const dt = leadDate(l.text);
+      // solde
+      if (!dt && /SOLDE|BALANCE/.test(n) && !/PRECEDENT|ANCIEN|DEBUT|OPENING|INITIAL/.test(n) && amounts.length) {
+        const t = amounts[amounts.length - 1];
+        const dm = n.match(/(\d{2})[/.](\d{2})[/.](\d{4})/);
+        let v = Math.abs(parseAmount(t.s));
+        if (/DEBITEUR/.test(n) || /^[\-−]/.test(t.s) || (!/CREDITEUR/.test(n) && cols && cols.deb != null && cols.cre != null && sign(t) < 0)) v = -v;
+        sec.balances.push({ date: dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : end, bal: v });
+        last = null; continue;
+      }
+      if (dt) {
+        if (!amounts.length) { last = null; continue; }
+        const t = amounts[amounts.length - 1];
+        // libellé : ce qui suit la (ou les) date(s), sans les montants
+        let label = l.toks.filter((x) => !amounts.includes(x) && !isAmount(x.s)).map((x) => x.s).join(" ");
+        label = label.slice(dt.len).trim();
+        const dv = leadDate(label); if (dv) label = label.slice(dv.len).trim();         // date de valeur
+        label = label.replace(/\s+\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?$/, "").trim();     // date de valeur en fin de ligne
+        if (/^(TOTAL|SOLDE)/.test(norm(label))) { last = null; continue; }
+        const a = Math.round(Math.abs(parseAmount(t.s)) * 100) / 100 * sign(t);
+        if (!a) continue;
+        const bt = cols && cols.bal != null ? l.toks.filter((x) => isAmount(x.s) && !amounts.includes(x)).pop() : null;
+        if (bt && (!sec.lastBal || toIso(dt) >= sec.lastBal.date)) sec.lastBal = { date: toIso(dt), bal: parseAmount(bt.s.replace(/^[−]/, "-")) };
+        last = { d: toIso(dt), l: label || "Opération", a, bankCat: "", _x: (l.toks.find((x) => x.x > l.toks[0].x + 1 && !isAmount(x.s)) || l.toks[0]).x, _n: 0 };
+        sec.tx.push(last); lastLine = l; continue;
+      }
+      // suite du libellé sur la ligne d'en dessous
+      if (last && !amounts.length && last._n < 2 && lastLine && lastLine.y - l.y < l.h * 2.4 && l.toks[0].x >= last._x - 4 && !/TOTAL|SOLDE|PAGE \d/.test(n)) {
+        last.l = (last.l + " " + l.text).slice(0, 120); last._n++; lastLine = l; continue;
+      }
+      last = null;
+    }
+  }
+  const out = sections.filter((s) => s.tx.length || s.balances.length).map((s) => {
+    const bal = s.balances.sort((a, b) => (a.date < b.date ? -1 : 1)).pop() || s.lastBal || null;
+    const isSav = /LIVRET|LDD|LEP|PEL|CEL|EPARGNE/.test(s.title);
+    return { bank, ident: s.ident || (fileName.match(/\b(\d{11})\b/) || [])[1] || "", type: isSav ? "livret" : "courant",
+      tx: s.tx.map(({ d, l, a, bankCat }) => ({ d, l, a, bankCat })), balance: bal, skipped: 0, sheet: "PDF" };
+  });
+  if (!out.some((r) => r.tx.length)) throw new Error("Aucune opération trouvée dans ce PDF. Envoie-le à Claude pour qu’il adapte la lecture.");
+  return out;
+}

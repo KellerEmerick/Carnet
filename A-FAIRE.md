@@ -11,7 +11,7 @@
 - [ ] Ouvrir l'adresse dans Safari → Partager → **Sur l'écran d'accueil** → « Je suis Anaïs ».
 
 ## 2. Tester avec les vrais relevés
-- [ ] Télécharger le relevé du mois de chaque compte (CSV ou Excel) : Caisse d'Épargne, Crédit Agricole / LCL, Revolut, compte joint.
+- [ ] Télécharger le relevé du mois de chaque compte (CSV, Excel ou PDF — la Caisse d’Épargne ne donne que des PDF : lecture ajoutée, à tester sur un vrai relevé) : Caisse d'Épargne, Crédit Agricole / LCL, Revolut, compte joint.
 - [ ] Les importer tous d'un coup et me dire ce qui est mal lu ou mal classé.
 - [ ] Vérifier que la paie est bien repérée (le 5 pour Émerick, détection automatique pour Anaïs).
 - [ ] Indiquer les soldes si l'app les demande.
