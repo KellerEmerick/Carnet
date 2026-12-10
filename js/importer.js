@@ -2,7 +2,7 @@
 import { norm } from "./util.js";
 import { parseAmount, parseDate } from "./parse.js";
 
-const HEAD_KW = /date|libell|montant|d[ée]bit|cr[ée]dit|op[ée]ration|description|valeur|somme|intitul|d[ée]tail|commer[cç]ant|amount|completed|started|product|produit/i;
+const HEAD_KW = /date|libell|montant|d[ée]bit|cr[ée]dit|op[ée]ration|description|valeur|somme|intitul|d[ée]tail|commer[cç]ant|amount|completed|started|product|produit|sortant|entrant|money|solde|balance|paid/i;
 const BAL_RE = /^(SITUATION AU|SOLDE|ANCIEN SOLDE|NOUVEAU SOLDE|SOLDE INITIAL|SOLDE CREDITEUR|SOLDE DEBITEUR|SOLDE EN FIN|REPORT|A REPORTER|TOTAL DES OPERATIONS|TOTAL DES MOUVEMENTS|SOUS-?TOTAL|TOTAL)\b/;
 const END_BAL_RE = /SOLDE (EN FIN|FINAL|CREDITEUR|DEBITEUR|AU)|NOUVEAU SOLDE|SITUATION AU/;
 
@@ -48,7 +48,7 @@ function mapColumns(heads) {
   let l2 = find(/compl[ée]ment|libell.*2|informations/i);
   if (l2 === l1) l2 = -1;
   const a = find(/montant|somme|amount/i);
-  const deb = find(/d[ée]bit/i, /date/i), cre = find(/cr[ée]dit/i, /date/i);
+  const deb = find(/d[ée]bit|sortant|money out|paid out|withdraw|d[ée]pense/i, /date/i), cre = find(/cr[ée]dit|entrant|money in|paid in|deposit|recette/i, /date/i);
   const fee = find(/^(fee|frais)$/i);
   const state = find(/^(state|[ée]tat)$/i);
   const product = find(/^(product|produit)$/i);
@@ -109,7 +109,8 @@ function detectIdent(topText, fileName) {
 export function analyse(sheets, fileName = "") {
   const results = [];
   for (const sh of sheets) {
-    const r = analyseSheet(sh.rows, fileName, sh.name);
+    let r = analyseSheet(sh.rows, fileName, sh.name);
+    if (!r || !r.tx.length) r = analyseSheet(sh.rows, fileName, sh.name, true) || r;
     if (r && r.tx.length) results.push(r);
   }
   if (!results.length) {
@@ -122,9 +123,9 @@ export function analyse(sheets, fileName = "") {
   return results;
 }
 
-function analyseSheet(rows, fileName, sheetName) {
+function analyseSheet(rows, fileName, sheetName, guess = false) {
   if (!rows.length) return null;
-  const h = findHeader(rows);
+  const h = guess ? -1 : findHeader(rows);
   const heads = h >= 0 ? rows[h].map((c) => String(c ?? "")) : [];
   const mp = h >= 0 ? mapColumns(heads) : guessColumns(rows);
   if (mp.d < 0 || mp.l1 < 0 || (mp.mode === "single" && mp.a < 0)) return null;

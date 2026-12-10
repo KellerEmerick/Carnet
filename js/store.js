@@ -52,8 +52,16 @@ export function save(state, now = false) {
       for (const o of old) await del(o);
     }
   };
-  if (now) return run();
-  timer = setTimeout(run, 300);
+  pending = run;
+  if (now) { pending = null; return run(); }
+  timer = setTimeout(() => { pending = null; run(); }, 300);
+}
+let pending = null;
+/** Enregistre tout de suite ce qui attend (avant un rechargement, quand l'app passe en arrière-plan). */
+export function flush() { clearTimeout(timer); const r = pending; pending = null; return r ? r() : Promise.resolve(); }
+if (typeof addEventListener === "function") {
+  addEventListener("pagehide", () => flush());
+  addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
 }
 
 export async function backups() {

@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.10";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.11";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -131,7 +131,8 @@ function screenHome() {
     return h + `<div class="empty"><span class="ic" style="--c:${BLUE}">${icon("doc")}</span><h3>Bonjour ${esc(name)}</h3>
       <p>Télécharge le relevé de chaque compte sur l’app de ta banque (CSV, Excel ou PDF), puis importe-les ici, tous d’un coup.</p></div>
       <div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer mes relevés</button></div>
-      <div class="section"><button class="btn tinted" data-a="addAccount">Ajouter un compte à la main</button></div>`;
+      <div class="section"><button class="btn tinted" data-a="addAccount">Ajouter un compte à la main</button></div>
+      <p class="foot" style="text-align:center;opacity:.7">${APP_NAME} · version ${VERSION}</p>`;
   }
   // bandeaux
   const pb = M.pendingBilan(S);
@@ -606,12 +607,12 @@ const A = {
   pickProfile: (d) => {
     S.profile = d.k; S.features = { ...PROFILES[d.k].features };
     if (d.k === "emerick") { S.pay = { mode: "fixe", day: 5, kw: "" }; S.reminderDay = 5; } else S.pay.mode = "auto";
-    ui.welcome = 2; render();
+    ui.welcome = 2; Store.save(S, true); render();
   },
-  payMode: (d) => { S.pay.mode = d.k; render(); },
+  payMode: (d) => { S.pay.mode = d.k; Store.save(S, true); render(); },
   finishWelcome: () => { ui.welcome = null; Store.save(S); render(); },
-  welcomeBank: () => { ui.welcome = 3; render(); },
-  pickBank: (d) => { S.mainBank = d.k; ui.welcome = null; Store.save(S); render(); },
+  welcomeBank: () => { ui.welcome = 3; Store.save(S, true); render(); },
+  pickBank: (d) => { S.mainBank = d.k; ui.welcome = null; Store.save(S, true); render(); },
   askBank: () => openSheet("Ta banque principale", bankList("setBank")),
   setBank: (d) => { S.mainBank = d.k; closeAll(); commit("Banque principale : " + d.k); },
 
@@ -1239,6 +1240,7 @@ addEventListener("unhandledrejection", (e) => showError(e.reason));
     if (dy < PULL) { set(0); return; }
     busy = true; ind.classList.add("spin"); ind.style.transform = "translate(-50%, 16px)"; ind.style.opacity = 1;
     try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch {}
+    await Store.flush();
     setTimeout(() => location.reload(), 350);
   });
 })();
@@ -1252,10 +1254,23 @@ function migrate(s) {
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
   return s;
 }
+const hadController = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
 (async () => {
   S = migrate(await Store.load());
   render();
-  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    const reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => null);
+    const check = () => reg && reg.update().catch(() => {});
+    check();
+    addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+    // une nouvelle version vient de s'installer : on recharge une fois (sauf si une fenêtre est ouverte)
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", async () => {
+      if (reloaded || !hadController) return;
+      reloaded = true; await Store.flush();
+      if (!document.querySelector(".sheet")) location.reload(); else toast("Nouvelle version prête : tire vers le bas pour l’avoir");
+    });
+  }
 })();
 
 window.__app = { get state() { return S; }, render, A };

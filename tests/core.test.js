@@ -198,3 +198,18 @@ test("dépenses à classer : une question par commerçant, puis plus jamais", ()
   s.classifySkip[M.toClassify(s)[0].key] = 1;
   assert.equal(M.toClassify(s).length, 0);
 });
+
+test("formats de fichiers tolérés : Revolut « Sortants/Entrants », dates en lettres, UTF-16, en-tête inconnu", async () => {
+  const enc = (t) => new TextEncoder().encode(t).buffer;
+  const fr = analyse(await readBankFile(enc(`Date,Description,Sortants,Entrants,Solde\n3 nov. 2026,Carrefour,"23,40 €",,"176,60 €"\n1 nov. 2026,Recharge,,"200,00 €","200,00 €"\n`), "x.csv"), "x.csv")[0];
+  assert.deepEqual(fr.tx.map((t) => [t.d, t.a]), [["2026-11-03", -23.4], ["2026-11-01", 200]]);
+  assert.equal(fr.balance.bal, 176.6);
+  const en = analyse(await readBankFile(enc(`Date,Description,Money out,Money in,Balance\n"Nov 3, 2026",Carrefour,€23.40,,€176.60\n`), "x.csv"), "x.csv")[0];
+  assert.equal(en.tx[0].a, -23.4);
+  const t = "Date\tDescription\tAmount\r\n2026-11-03\tCarrefour\t-23.40\r\n";
+  const b = new Uint8Array(2 + t.length * 2); b[0] = 0xFF; b[1] = 0xFE;
+  for (let i = 0; i < t.length; i++) b[2 + i * 2] = t.charCodeAt(i);
+  assert.equal(analyse(await readBankFile(b.buffer, "x.csv"), "x.csv")[0].tx[0].a, -23.4);
+  const odd = analyse(await readBankFile(enc(`Relevé\nQuand;Quoi;Combien\n03/11/2026;Carrefour;-23,40\n04/11/2026;Boulangerie;-3,10\n`), "x.csv"), "x.csv")[0];
+  assert.equal(odd.tx.length, 2);
+});

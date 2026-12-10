@@ -29,6 +29,10 @@ export async function readBankFile(buf, fileName = "relevé") {
 
 function decodeText(b) {
   let t;
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder("utf-16le").decode(b.subarray(2));
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder("utf-16be").decode(b.subarray(2));
+  if (b.length > 4 && b[1] === 0 && b[3] === 0) return new TextDecoder("utf-16le").decode(b);
+  if (b.length > 4 && b[0] === 0 && b[2] === 0) return new TextDecoder("utf-16be").decode(b);
   try { t = new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { t = new TextDecoder("windows-1252").decode(b); }
   return t.replace(/^﻿/, "");
 }
@@ -53,7 +57,11 @@ export function parseCsv(text) {
   if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
   return rows;
 }
-const count = (s, ch) => s.split(ch).length - 1;
+function count(s, ch) {
+  let n = 0, q = false;
+  for (const c of s) { if (c === '"') q = !q; else if (c === ch && !q) n++; }
+  return n;
+}
 
 // ---- Tableaux HTML (sans DOM, pour marcher aussi dans les tests) ----
 function htmlTables(html) {
@@ -194,6 +202,8 @@ export function parseDate(v) {
   const s = String(v ?? "").trim();
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+  const mw = monthWords(s);
+  if (mw) return mw;
   m = s.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})/);
   if (m) {
     const y = m[3].length === 2 ? "20" + m[3] : m[3];
@@ -204,4 +214,18 @@ export function parseDate(v) {
     return y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
   }
   return null;
+}
+
+// « 3 nov. 2026 », « 03 Nov 2026 », « Nov 3, 2026 », « 3 novembre 2026 »
+const MW = { JAN: 1, JANV: 1, FEB: 2, FEV: 2, FEVR: 2, MAR: 3, MARS: 3, APR: 4, AVR: 4, MAY: 5, MAI: 5, JUN: 6, JUIN: 6, JUL: 7, JUIL: 7,
+  AUG: 8, AOU: 8, AOUT: 8, SEP: 9, SEPT: 9, OCT: 10, NOV: 11, DEC: 12 };
+function monthWords(s) {
+  const n = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  const mon = (w) => MW[w] || MW[w.slice(0, 4)] || MW[w.slice(0, 3)];
+  let m = n.match(/^(\d{1,2})\s+([A-Z]{3,9})\.?,?\s+(\d{4})/);
+  let d, mo, y;
+  if (m && mon(m[2])) { d = +m[1]; mo = mon(m[2]); y = m[3]; }
+  else { m = n.match(/^([A-Z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})/); if (m && mon(m[1])) { d = +m[2]; mo = mon(m[1]); y = m[3]; } }
+  if (!mo || d < 1 || d > 31) return null;
+  return y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
 }
