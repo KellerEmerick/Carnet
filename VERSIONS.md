@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.81 | 10 déc. 2026 | Le petit message « Enregistré » ne dépasse plus sous la barre d’onglets. |
 | 0.80 | 10 déc. 2026 | Profil Anaïs : plus de primes ni de bourse (bouton Actions, cours, stats). |
 | 0.79 | 10 déc. 2026 | Budget courses du joint modifiable (toucher le montant) et remis à 300 € |
 | 0.78 | 10 déc. 2026 | Copie en ligne automatique et chiffrée (GitHub privé) ; « Récupérer mes données en ligne » sur l’écran d’accueil |
