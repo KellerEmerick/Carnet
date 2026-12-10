@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.27";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.28";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -360,13 +360,22 @@ function screenJoint() {
   h += `<div class="sum"><div class="lbl">Reste pour les courses</div><div class="big ${j.left < 0 ? "bad" : ""}">${eur0(j.left)}</div>
     <div class="per num">${eur0(j.spent)} dépensés sur <b>${eur0(j.budget)}</b></div><div style="margin-top:12px">${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#2DB24F")}</div></div>`;
   const ins = j.tx.filter((t) => t.a > 0);
-  h += hcard("#2DB24F", "in", "Versements du mois", eur0(j.inn), ins.length ? ins.map((t) => `<div class="mini"><span class="ic sm round" style="--c:${/ANAIS/.test(norm(t.l)) ? "#E5487F" : BLUE}">${esc((prettyLabel(t.l)[0] || "?").toUpperCase())}</span><span class="n">${esc(prettyLabel(t.l))} <span>· ${shortDay(t.d)}</span></span><span class="a pos">${signedEur(t.a)}</span></div>`).join("") : `<div class="s">Aucun versement ce mois-ci.</div>`);
+  h += hcard("#2DB24F", "in", "Versements du mois", eur0(j.inn), ins.length ? ins.map((t) => { const who = firstName(t.l); return `<div class="mini"><span class="ic sm round" style="--c:${/ANAIS/.test(norm(who)) ? "#E5487F" : BLUE}">${esc((who[0] || "?").toUpperCase())}</span><span class="n">${esc(who)} <span>· ${shortDay(t.d)}</span></span><span class="a pos">${signedEur(t.a)}</span></div>`; }).join("") : `<div class="s">Aucun versement ce mois-ci.</div>`);
   h += `<div class="stepper" style="margin-top:8px"><button class="iconbtn" data-a="jMonth" data-k="-1" aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button><div class="ttl">${monthLabel(month)}</div>
     <button class="iconbtn" data-a="jMonth" data-k="1" aria-label="Mois suivant" ${month >= todayStr().slice(0, 7) ? "disabled style='opacity:.3'" : ""}>${icon("chev", 18, 2.6)}</button></div>`;
   const outs = j.tx.filter((t) => t.a < 0);
   h += outs.length ? section("Courses du mois", outs.map(txRow).join("")) : `<div class="empty"><p>Aucune dépense ce mois-ci.</p></div>`;
   h += `<p class="foot" style="margin-bottom:24px">Bientôt : quand l’un de vous importe le relevé du joint, l’app de l’autre se mettra à jour toute seule.</p>`;
   return h;
+}
+
+/** « Virement de : ANAÏS ALICE MARIE B… » → « Anaïs » : juste le prénom de qui a versé. */
+function firstName(label) {
+  const L = norm(label).replace(/^(VIREMENT|VIR)( INST(ANTANE)?| SEPA)?( RECU)?( DE)?\s*:?\s*|^PAIEMENT ENVOYE PAR\s+|^FROM\s+/, "").replace(/^(M\.?|MR|MME|MLLE|MONSIEUR|MADAME|MADEMOISELLE)\s+/, "");
+  const w = (L.match(/[A-Z][A-Z'-]*/) || [""])[0];
+  if (!w) return prettyLabel(label);
+  const known = Object.values(PROFILES).find((p) => norm(p.name) === w);
+  return known ? known.name : w.toLowerCase().replace(/(^|[-'])([a-z])/g, (m, x, c) => x + c.toUpperCase());
 }
 
 // ------------------------------------------------------------------ Patrimoine
