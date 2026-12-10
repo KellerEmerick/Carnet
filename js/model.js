@@ -93,6 +93,7 @@ export function createAccount(state, { name, type = "courant", bank = "", ident 
 export function importTx(state, acc, res) {
   if (res.ident && !(acc.match || []).includes(res.ident)) (acc.match = acc.match || []).push(res.ident);
   if (res.bank && !acc.bank) acc.bank = res.bank;
+  acc.importedAt = todayStr();
   const have = {};
   for (const t of state.tx) if (t.acc === acc.id && t.src === "import") have[txKey(t)] = (have[txKey(t)] || 0) + 1;
   const seen = {};
@@ -124,6 +125,7 @@ export function importTx(state, acc, res) {
   if (res.balance && res.balance.date && (!acc.anchor || res.balance.date >= acc.anchor.date)) {
     acc.anchor = { date: res.balance.date, bal: res.balance.bal, src: "relevé", at: Date.now() };
   }
+  checkReimb(state, fresh);
   acc.lastImport = res.tx.reduce((m, t) => (t.d > m ? t.d : m), acc.lastImport || "");
   return { added, dup, replaced, plannedDone, fresh };
 }
@@ -167,7 +169,7 @@ export function salaryInfo(state, allt = personalTx(state)) {
   if (!kw) {
     const g = {};
     for (const t of allt) {
-      if (t.a < 300 || [...SAVE_REAL, "interne"].includes(t.c)) continue;
+      if (t.a < 300 || [...SAVE_REAL, "interne", "aides"].includes(t.c)) continue;
       const k = suggestKeyword(t.l);
       if (!k) continue;
       const x = (g[k] = g[k] || { m: new Set(), sum: 0 });
@@ -182,7 +184,7 @@ export function salaryInfo(state, allt = personalTx(state)) {
   }
   if (!kw) return { kw: "", auto: false, tx: [] };
   const rx = kwRe(kw);
-  let tx = allt.filter((t) => t.a > 0 && t.c !== "interne" && rx.test(norm(t.l)));
+  let tx = allt.filter((t) => t.a > 0 && t.c !== "interne" && t.c !== "aides" && rx.test(norm(t.l)));
   if (tx.length) { const med = median(tx.map((t) => t.a)); tx = tx.filter((t) => t.a >= med * 0.5); }
   return { kw, auto, tx, amount: tx.length ? median(tx.map((t) => t.a)) : 0 };
 }
@@ -226,7 +228,7 @@ export function periods(state, today = todayStr()) {
   const st = payStarts(state, today);
   return st.slice(0, -1).map((s, i) => {
     const end = addDays(st[i + 1].d, -1), mm = addDays(s.d, 15).slice(0, 7);
-    return { id: s.d, start: s.d, end, next: st[i + 1].d, nextReal: st[i + 1].real, title: monthLabel(mm), short: MONTHS_S[+mm.slice(5, 7) - 1] };
+    return { id: s.d, start: s.d, end, next: st[i + 1].d, realStart: s.real, nextReal: st[i + 1].real, title: monthLabel(mm), short: MONTHS_S[+mm.slice(5, 7) - 1] };
   });
 }
 export function currentPeriod(state, today = todayStr()) {
@@ -237,7 +239,7 @@ export function currentPeriod(state, today = todayStr()) {
 // ---------------------------------------------------------------- dépenses d'une période
 export function isIncome(state, t) {
   if (t.a <= 0) return false;
-  if (["revenus", "autre"].includes(t.c)) return true;
+  if (["revenus", "aides", "autre"].includes(t.c)) return true;
   return t.a >= 1000;   // petit remboursement dans une catégorie de dépense : diminue la dépense
 }
 
@@ -343,7 +345,7 @@ export function forecast(state, today = todayStr()) {
 // ---------------------------------------------------------------- budget par catégorie
 export function budget(state, p, today = todayStr()) {
   const t = totals(state, p);
-  const rows = state.categories.filter((c) => !["revenus", "interne", "dd", ...SAVE_REAL].includes(c.id))
+  const rows = state.categories.filter((c) => !["revenus", "aides", "interne", "dd", ...SAVE_REAL].includes(c.id))
     .map((c) => ({ ...c, spent: r2(t.byCat[c.id] || 0), budget: Number(c.budget) || 0 }))
     .filter((c) => c.spent > 0 || c.budget > 0)
     .sort((a, b) => b.spent - a.spent);
@@ -395,3 +397,158 @@ export function loanStatus(loan, today = todayStr()) {
 }
 
 export { longDate };
+
+// ================================================================ statistiques
+/** Périodes de paie terminées (les n dernières), avec leurs totaux. */
+export function pastPeriods(state, n = 6, today = todayStr()) {
+  const ps = periods(state, today).filter((p) => p.end < today);
+  return ps.slice(-n).map((p) => ({ ...p, t: totals(state, p) }));
+}
+
+export function trends(state, today = todayStr()) {
+  const past = pastPeriods(state, 6, today);
+  const cur = currentPeriod(state, today);
+  const curT = cur ? totals(state, cur) : null;
+  const n = past.length || 1;
+  const avgOut = r2(past.reduce((s, p) => s + p.t.out, 0) / n);
+  const avgInc = r2(past.reduce((s, p) => s + p.t.inc, 0) / n);
+  const avgSav = r2(past.reduce((s, p) => s + p.t.sav, 0) / n);
+  // moyenne par catégorie
+  const catAvg = {};
+  for (const p of past) for (const [c, v] of Object.entries(p.t.byCat)) catAvg[c] = (catAvg[c] || 0) + v / n;
+  const cats = Object.entries(catAvg).map(([c, avg]) => ({ c, avg: r2(avg), cur: r2((curT && curT.byCat[c]) || 0) }))
+    .filter((x) => x.avg >= 5).sort((a, b) => b.avg - a.avg);
+  // revenus : salaire / aides / autres
+  const incBy = { revenus: 0, aides: 0, autre: 0 };
+  for (const p of past) for (const t of periodOps(state, p)) if (isIncome(state, t)) incBy[t.c in incBy ? t.c : "autre"] += t.a / n;
+  // commerçants (6 derniers mois)
+  const from = past.length ? past[0].start : addDays(today, -180);
+  const ids = personalIds(state);
+  const spend = state.tx.filter((t) => ids.has(t.acc) && t.d >= from && t.a < 0 && !["interne", "dd", ...SAVE_REAL].includes(t.c));
+  const mer = {};
+  for (const t of spend) { const k = merchantKey(t.l); const m = (mer[k] = mer[k] || { k, n: 0, total: 0, c: t.c, l: t.l }); m.n++; m.total -= t.a; }
+  const merchants = Object.values(mer).sort((a, b) => b.total - a.total).slice(0, 5).map((m) => ({ ...m, total: r2(m.total) }));
+  // jours de la semaine
+  const wd = [0, 0, 0, 0, 0, 0, 0];
+  for (const t of spend) wd[(new Date(t.d + "T12:00").getDay() + 6) % 7] -= t.a;
+  // jour par jour (période en cours)
+  const days = {};
+  if (cur) for (const t of periodOps(state, cur)) if (t.a < 0 && !SAVE_REAL.includes(t.c)) days[t.d] = (days[t.d] || 0) - t.a;
+  // année en cours vs précédente, à la même date
+  const y = +today.slice(0, 4), md = today.slice(4);
+  const yearSum = (yy) => -state.tx.filter((t) => ids.has(t.acc) && t.a < 0 && !["interne", "dd", ...SAVE_REAL].includes(t.c) && t.d >= yy + "-01-01" && t.d <= yy + md).reduce((s, t) => s + t.a, 0);
+  const year = { cur: r2(yearSum(y)), prev: r2(yearSum(y - 1)) };
+  // épargne de l'année
+  const yearSaved = r2(periods(state, today).filter((p) => p.start.slice(0, 4) === String(y) && p.end < today).reduce((s, p) => { const t = totals(state, p); return s + t.inc - t.out; }, 0));
+  return { past, cur, curT, avgOut, avgInc, avgSav, cats, incBy, merchants, wd, days, year, yearSaved,
+    rate: avgInc ? Math.round(((avgInc - avgOut) / avgInc) * 100) : 0 };
+}
+
+// ================================================================ abonnements
+export function subscriptions(state, today = todayStr()) {
+  return recurring(state, today).filter((r) => !r.pos && r.rhythm === "chaque mois" && !["logement", "credit", "impots", "versjoint"].includes(r.c));
+}
+/** Alertes : prix qui change, nouvel abonnement. */
+export function subAlerts(state, today = todayStr()) {
+  const out = [];
+  const ids = personalIds(state);
+  for (const s of subscriptions(state, today)) {
+    const tx = state.tx.filter((t) => ids.has(t.acc) && t.a < 0 && merchantKey(t.l) === merchantKey(s.label)).sort((a, b) => (a.d < b.d ? -1 : 1));
+    if (tx.length >= 2) {
+      const last = -tx[tx.length - 1].a, prev = -tx[tx.length - 2].a;
+      if (Math.abs(last - prev) > Math.max(0.5, prev * 0.03)) out.push({ key: s.key + "|" + last.toFixed(2), kind: "prix", name: s.name, c: s.c, from: prev, to: last });
+    }
+    if (tx.length && daysBetween(tx[0].d, today) <= 70) out.push({ key: s.key + "|new", kind: "nouveau", name: s.name, c: s.c, to: s.amount });
+  }
+  return out.filter((a) => !state.subsAck[a.key]);
+}
+
+// ================================================================ primes
+export function primeNet(state, brut) {
+  const r = state.primeRates || { cotis: 22, pas: 0 };
+  return r2(brut * (1 - (Number(r.cotis) || 0) / 100) * (1 - (Number(r.pas) || 0) / 100));
+}
+export function primeStats(state, today = todayStr()) {
+  const list = [...state.primes].sort((a, b) => (a.month < b.month ? 1 : -1));
+  const lastN = (n) => list.slice(0, n);
+  const avg = (arr, k) => (arr.length ? r2(arr.reduce((s, p) => s + p[k], 0) / arr.length) : 0);
+  const y = today.slice(0, 4);
+  const year = list.filter((p) => p.month.startsWith(y));
+  return { list, avg6: avg(lastN(6), "net"), avg12: avg(lastN(12), "net"), avgBrut6: avg(lastN(6), "brut"),
+    yearNet: r2(year.reduce((s, p) => s + p.net, 0)), yearBrut: r2(year.reduce((s, p) => s + p.brut, 0)) };
+}
+
+// ================================================================ remboursements attendus
+export function checkReimb(state, fresh) {
+  let n = 0;
+  for (const r of state.reimb || []) {
+    if (r.done) continue;
+    const t = fresh.find((x) => x.a > 0 && Math.abs(x.a - r.a) <= Math.max(1, r.a * 0.02) && x.d >= addDays(r.d, -3));
+    if (t) { r.done = true; r.doneTx = t.id; r.doneDate = t.d; n++; if (r.c && t.c !== r.c && !t.m) t.c = r.c; }
+  }
+  return n;
+}
+
+// ================================================================ objectifs
+export function goalStatus(g, today = todayStr()) {
+  const left = Math.max(0, (Number(g.target) || 0) - (Number(g.saved) || 0));
+  const months = g.date ? Math.max(1, (+g.date.slice(0, 4) - +today.slice(0, 4)) * 12 + (+g.date.slice(5, 7) - +today.slice(5, 7))) : null;
+  return { left: r2(left), pct: g.target ? Math.min(1, (g.saved || 0) / g.target) : 0, months, perMonth: months ? r2(left / months) : null, done: left <= 0 };
+}
+
+// ================================================================ simulateur
+/** Combien de mois pour atteindre un montant en épargnant chaque mois (intérêts mensuels). */
+export function monthsToReach(start, monthly, target, ratePct = 0) {
+  const i = (Number(ratePct) || 0) / 100 / 12;
+  let b = Number(start) || 0, m = 0;
+  if (b >= target) return 0;
+  if (monthly <= 0 && i <= 0) return null;
+  while (b < target && m < 1200) { b = b * (1 + i) + monthly; m++; }
+  return m >= 1200 ? null : m;
+}
+export function valueAfter(start, monthly, months, ratePct = 0) {
+  const i = (Number(ratePct) || 0) / 100 / 12;
+  let b = Number(start) || 0;
+  for (let k = 0; k < months; k++) b = b * (1 + i) + monthly;
+  return r2(b);
+}
+
+// ================================================================ bilan
+/** Bilan d'une période terminée : à montrer dès que la paie suivante arrive. */
+export function bilan(state, p, today = todayStr()) {
+  const t = totals(state, p);
+  const tr = trends(state, today);
+  const ops = periodOps(state, p).filter((x) => x.a < 0 && !SAVE_REAL.includes(x.c));
+  const biggest = ops.sort((a, b) => a.a - b.a)[0] || null;
+  const top = Object.entries(t.byCat).sort((a, b) => b[1] - a[1])[0] || null;
+  const others = tr.past.filter((x) => x.id !== p.id);
+  const avg = others.length ? others.reduce((s, x) => s + x.t.out, 0) / others.length : 0;
+  return { p, t, saved: r2(t.inc - t.out), biggest, top: top ? { c: top[0], v: r2(top[1]) } : null,
+    vsAvg: avg ? Math.round(((t.out - avg) / avg) * 100) : null };
+}
+/** Période dont le bilan n'a pas encore été vu (la dernière terminée, si la nouvelle paie est arrivée). */
+export function pendingBilan(state, today = todayStr()) {
+  const ps = periods(state, today).filter((p) => p.end < today);
+  const last = ps[ps.length - 1];
+  if (!last || state.bilanSeen === last.id) return null;
+  const cur = currentPeriod(state, today);
+  if (cur && !cur.realStart) return null;            // la paie n'est pas encore arrivée
+  if (!state.tx.some((t) => t.d >= last.start && t.d <= last.end)) return null;
+  return last;
+}
+
+/** Rappel d'import : le jour choisi est passé et aucun relevé n'a été importé depuis. */
+export function importDue(state, today = todayStr()) {
+  const day = Math.min(28, Math.max(1, +state.reminderDay || 5));
+  const m = today.slice(0, 7), due = m + "-" + String(day).padStart(2, "0");
+  if (today < due) return false;
+  const last = state.accounts.map((a) => a.importedAt || "").sort().pop() || "";
+  return last < due;
+}
+
+/** Étiquettes (#vacances…) : total par étiquette. */
+export function tagTotals(state) {
+  const out = {};
+  for (const t of state.tx) for (const g of t.tags || []) { const x = (out[g] = out[g] || { tag: g, n: 0, total: 0 }); x.n++; x.total -= t.a; }
+  return Object.values(out).map((x) => ({ ...x, total: r2(x.total) })).sort((a, b) => b.total - a.total);
+}

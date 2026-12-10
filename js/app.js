@@ -1,334 +1,532 @@
 // Interface : écrans, feuilles modales, actions.
 import {
   esc, eur, eur0, signedEur, todayStr, addDays, relDay, longDate, monthLabel, shiftMonth, plural, norm, uid,
-  suggestKeyword, prettyLabel, fmtDate, daysBetween,
+  suggestKeyword, prettyLabel, fmtDate, daysBetween, MONTHS_S,
 } from "./util.js";
-import { PROFILES, ACCOUNT_TYPES } from "./defaults.js";
+import { PROFILES, ACCOUNT_TYPES, defaultCategories } from "./defaults.js";
 import { readBankFile, parseAmount } from "./parse.js";
 import { analyse } from "./importer.js";
 import * as M from "./model.js";
 import * as Store from "./store.js";
 import { parseApplePay, searchSymbol, fetchPrice } from "./extras.js";
+import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 
 const APP_NAME = "Comptes";
+const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
-const ui = { tab: "home", q: "", acc: "all", pIdx: null, jMonth: null, showAllUpcoming: false, opsLimit: 150 };
+const ui = { tab: "home", page: null, q: "", acc: "all", pIdx: null, jMonth: null, statsView: "budget", opsLimit: 150 };
 const app = document.getElementById("app");
 
-// ------------------------------------------------------------------ icônes (dessinées pour l'app)
-const svg = (p, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-const I = {
-  home: svg('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>', 1.8),
-  list: svg('<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>', 1.8),
-  pie: svg('<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>', 1.8),
-  bank: svg('<path d="M3 9.5 12 4l9 5.5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18"/>', 1.8),
-  cart: svg('<path d="M3 4h2l2.2 11h11l2-8H6.3"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>', 1.8),
-  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>', 1.6),
-  plus: svg('<path d="M12 5v14M5 12h14"/>', 2.2),
-  cal: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', 1.8),
-  down: svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 19.5h16"/>', 1.9),
-  chev: '<svg class="chev" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5 6.5 6.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-  left: svg('<path d="M15 5l-7 7 7 7"/>', 2.4),
-  right: svg('<path d="M9 5l7 7-7 7"/>', 2.4),
-  search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', 2),
-  card: svg('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>', 1.8),
-  doc: svg('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>', 1.6),
-  chart: svg('<path d="M4 19h16"/><path d="M6 15l4-4 3 3 5-6"/>', 1.9),
-};
-const TAB_DEFS = {
-  home: ["Accueil", I.home], ops: ["Opérations", I.list], budget: ["Budget", I.pie],
-  patrimoine: ["Patrimoine", I.bank], joint: ["Joint", I.cart], settings: ["Réglages", I.gear],
-};
-const tabs = () => S.features.patrimoine ? ["home", "ops", "budget", "patrimoine", "settings"] : ["home", "ops", "budget", "joint", "settings"];
-
-// ------------------------------------------------------------------ petits morceaux d'interface
-const catIc = (c, letter) => `<span class="ic" style="--c:${c.color}">${esc((letter || c.name)[0].toUpperCase())}</span>`;
-const amountCls = (a) => (a > 0 ? "pos" : "neg");
+// ------------------------------------------------------------------ petits morceaux
+const ic = (c, cls = "") => `<span class="ic ${cls}" style="--c:${c.color}">${icon(c.icon || "dots")}</span>`;
+const cat = (id) => M.cat(S, id);
+const chev = `<svg class="chev" viewBox="0 0 8 13" width="8" height="13" aria-hidden="true"><path d="M1.5 1.5 6.5 6.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const accName = (id) => (S.accounts.find((a) => a.id === id) || {}).name || "—";
+const amountCls = (a) => (a > 0 ? "pos" : "");
+const me = () => PROFILES[S.profile];
+const noUnit = (s) => s.replace(/ €$/, "");
 
-function header(title, { left = "", right = "", sub = "" } = {}) {
-  return `<div class="nav"><div class="left">${left}</div><div class="small-title">${esc(title)}</div><div class="right">${right}</div></div>
-  <h1 class="large">${esc(title)}</h1>${sub ? `<p class="sub-title">${sub}</p>` : ""}`;
+function titlebar(title, { pre = "", acts = "", back = "" } = {}) {
+  return `<div class="nav">${back ? `<div class="left"><button class="back" data-a="back">${icon("chevl", 20, 2.6)}${esc(back)}</button></div>` : ""}<div class="small-title">${esc(title)}</div></div>
+    ${pre ? `<div class="pre">${pre}</div>` : ""}<div class="titlebar"><h1 class="large">${esc(title)}</h1><div class="acts">${acts}</div></div>`;
 }
+const avatarBtn = () => `<button class="circle glass" data-a="openPage" data-k="settings" aria-label="Réglages">${esc(me().name[0])}</button>`;
+const eyeBtn = () => `<button class="circle glass" data-a="privacy" aria-label="${S.privacy ? "Afficher les montants" : "Masquer les montants"}">${icon(S.privacy ? "eyeoff" : "eye", 20, 2)}</button>`;
+const plusBtn = (a, label) => `<button class="circle glass" data-a="${a}" aria-label="${label}">${icon("plus", 20, 2.4)}</button>`;
+
 function section(title, body, { action = "", foot = "", cap = false } = {}) {
   return `<div class="section">${title ? `<div class="section-h">${cap ? `<span class="cap">${esc(title)}</span>` : `<h2>${esc(title)}</h2>`}${action}</div>` : ""}
   <div class="group">${body}</div>${foot ? `<p class="foot">${foot}</p>` : ""}</div>`;
 }
+/** Carte façon « Santé » : titre coloré + icône, puis contenu. */
+function hcard(color, ico, title, right, inner, action = "") {
+  const open = action ? `button class="hc" ${action}` : `div class="hc"`;
+  return `<${open} style="--c:${color}"><div class="hc-h">${icon(ico, 17, 2.2)}<span>${esc(title)}</span>${right ? `<span class="r">${right}</span>` : ""}${action ? chev : ""}</div>${inner}</${action ? "button" : "div"}>`;
+}
+const kpi = (v, unit = "") => `<div class="kpi">${v}${unit ? `<small>${unit}</small>` : ""}</div>`;
 function txRow(t) {
-  const c = M.cat(S, t.c);
-  const tag = t.src === "applepay" ? " · Apple Pay" : t.src === "main" ? " · saisie" : "";
-  return `<button class="row ind" data-a="tx" data-id="${t.id}">${catIc(c, prettyLabel(t.l))}
-    <div class="main"><div class="t">${esc(prettyLabel(t.l))}</div><div class="s">${esc(c.name)}${tag}</div></div>
+  const c = cat(t.c);
+  const src = t.src === "applepay" ? " · Apple Pay" : t.src === "main" ? " · saisie" : "";
+  const tags = (t.tags || []).map((g) => " #" + g).join("");
+  return `<button class="row ind" data-a="tx" data-id="${t.id}">${ic(c)}
+    <div class="main"><div class="t">${esc(prettyLabel(t.l))}</div><div class="s">${esc(c.name)}${src}${esc(tags)}</div></div>
     <div class="v ${amountCls(t.a)}">${signedEur(t.a)}</div></button>`;
 }
 function bar(pct, color = "var(--green)", mark = null) {
   return `<div class="bar"><i style="width:${Math.max(0, Math.min(100, pct * 100))}%;background:${color}"></i>${mark != null ? `<b style="left:${Math.min(100, mark * 100)}%"></b>` : ""}</div>`;
 }
-const budgetColor = (r, progress) => (r > 1 ? "var(--red)" : r > progress + 0.1 ? "var(--orange)" : "var(--green)");
+const budgetColor = (r, progress) => (r > 1 ? RED : r > progress + 0.1 ? ORANGE : GREEN);
+function donut(parts, size = 150, sw = 18, center = "") {
+  const r = (size - sw) / 2, circ = 2 * Math.PI * r, tot = parts.reduce((s, p) => s + p.v, 0) || 1;
+  let off = 0, arcs = "";
+  for (const p of parts) {
+    const L = (circ * p.v) / tot;
+    arcs += `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${p.color}" stroke-width="${sw}" stroke-dasharray="${Math.max(L - 3, 0.5).toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>`;
+    off += L;
+  }
+  if (!parts.length) arcs = `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--fill)" stroke-width="${sw}"/>`;
+  return `<div class="donut" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" role="img" aria-label="Répartition">${arcs}</svg><div class="in">${center}</div></div>`;
+}
+function bars(items, color, height = 56) {
+  const max = Math.max(1, ...items.map((x) => x.v));
+  return `<div class="bars" style="--c:${color}">${items.map((x) => `<div class="b ${x.on ? "on" : ""}"><div style="height:${height}px;display:flex;align-items:flex-end"><i style="height:${Math.max(3, (x.v / max) * height)}px;width:${x.w || 14}px"></i></div><span>${esc(x.l)}</span></div>`).join("")}</div>`;
+}
+function spark(vals, color = GREEN, h = 66) {
+  if (vals.length < 2) return "";
+  const w = 300, min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+  const pts = vals.map((v, i) => `${((i / (vals.length - 1)) * w).toFixed(1)},${(h - 6 - ((v - min) / span) * (h - 12)).toFixed(1)}`).join(" ");
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:${h}px" role="img" aria-label="Évolution">
+    ${[0.2, 0.5, 0.8].map((y) => `<line x1="0" x2="${w}" y1="${h * y}" y2="${h * y}" stroke="var(--sep)" stroke-dasharray="2 3"/>`).join("")}
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const shortDay = (d) => { const n = daysBetween(todayStr(), d); return n === 0 ? "aujourd’hui" : n === 1 ? "demain" : +d.slice(8, 10) + " " + MONTHS_S[+d.slice(5, 7) - 1]; };
+function banner(color, ico, t, s, attrs) {
+  return `<button class="banner" ${attrs}><span class="ic round" style="--c:${color}">${icon(ico, 18, 2.2)}</span><div class="main" style="flex:1;min-width:0"><div class="t">${esc(t)}</div><div class="s">${esc(s)}</div></div>${chev}</button>`;
+}
 
-// ------------------------------------------------------------------ écrans
-function screenWelcome(step = 1, chosen = null) {
+// ------------------------------------------------------------------ bienvenue
+function screenWelcome(step = 1) {
   if (step === 1) {
     return `<div class="welcome"><img class="logo" src="icons/icon-192.png" alt="">
-      <h1>Bienvenue</h1><p>Tes comptes, ton budget et ton prévisionnel. Tout reste dans ce téléphone.</p>
+      <h1>Bienvenue</h1><p>Tes comptes, ton budget et ce qu’il te restera à la paie. Tout reste dans ce téléphone.</p>
       <div class="section"><div class="group">
-        ${Object.entries(PROFILES).map(([k, p]) => `<button class="row" data-a="pickProfile" data-k="${k}"><div class="main"><div class="t">Je suis ${esc(p.name)}</div></div>${I.chev}</button>`).join("")}
+        ${Object.entries(PROFILES).map(([k, p]) => `<button class="row" data-a="pickProfile" data-k="${k}"><div class="main"><div class="t">Je suis ${esc(p.name)}</div></div>${chev}</button>`).join("")}
       </div></div></div>`;
   }
   return `<div class="welcome"><h1>Ta paie</h1><p>Le budget se calcule d’une paie à la suivante.</p>
-    <div class="seg" id="payseg">${[["fixe", "Date fixe"], ["auto", "Elle varie"], ["mois", "Du 1er au 31"]].map(([k, l]) =>
+    <div class="seg">${[["fixe", "Date fixe"], ["auto", "Elle varie"], ["mois", "Du 1er au 31"]].map(([k, l]) =>
       `<button data-a="payMode" data-k="${k}" class="${S.pay.mode === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    <div class="section ${S.pay.mode === "fixe" ? "" : "hidden"}" id="payday"><div class="group"><div class="field"><label>Jour de paie</label>
-      <input type="number" inputmode="numeric" min="1" max="31" value="${S.pay.day}" data-in="payDay"></div></div>
-      <p class="foot">Si la paie arrive un peu avant (week-end), l’app prend la vraie date.</p></div>
-    <p class="foot ${S.pay.mode === "auto" ? "" : "hidden"}" id="payauto" style="margin:0 32px 24px;text-align:center">L’app repère ta paie dans tes relevés et devine la date de la suivante.</p>
+    ${S.pay.mode === "fixe" ? `<div class="section"><div class="group"><div class="field"><label for="pd">Jour de paie</label>
+      <input id="pd" type="number" inputmode="numeric" min="1" max="31" value="${S.pay.day}" data-in="payDay"></div></div>
+      <p class="foot">Si la paie arrive un peu avant (week-end), l’app prend la vraie date.</p></div>` : ""}
+    ${S.pay.mode === "auto" ? `<p class="foot" style="margin:0 32px 24px;text-align:center">L’app repère ta paie dans tes relevés et devine la date de la suivante.</p>` : ""}
     <div class="section"><button class="btn" data-a="finishWelcome">Commencer</button></div></div>`;
 }
 
+// ------------------------------------------------------------------ Résumé
+function weekSpend() {
+  const t = todayStr(), dow = (new Date(t + "T12:00").getDay() + 6) % 7, mon = addDays(t, -dow);
+  const ids = M.personalIds(S);
+  const days = "LMMJVSD".split("").map((l, i) => ({ l, v: 0, on: i === dow }));
+  for (const x of S.tx) {
+    if (!ids.has(x.acc) || x.a >= 0 || ["interne", "dd", "epargne", "placements"].includes(x.c) || x.d < mon || x.d > addDays(mon, 6)) continue;
+    days[daysBetween(mon, x.d)].v -= x.a;
+  }
+  return { days, total: days.reduce((s, d) => s + d.v, 0) };
+}
+
 function screenHome() {
-  const name = PROFILES[S.profile].name;
+  const name = me().name;
+  const date = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  let h = titlebar("Résumé", { pre: esc(date.charAt(0).toUpperCase() + date.slice(1)), acts: eyeBtn() + avatarBtn() });
   if (!S.accounts.length) {
-    return header("Bonjour " + name) + `<div class="empty"><span class="ic" style="--c:var(--accent)">${I.doc}</span><h3>Commence par tes relevés</h3>
-      <p>Télécharge le relevé de chaque compte sur l’app ou le site de ta banque (CSV ou Excel), puis importe-les ici, tous d’un coup.</p></div>
-      <div class="section"><button class="btn" data-a="import">${I.down} Importer mes relevés</button></div>
+    return h + `<div class="empty"><span class="ic" style="--c:${BLUE}">${icon("doc")}</span><h3>Bonjour ${esc(name)}</h3>
+      <p>Télécharge le relevé de chaque compte sur l’app de ta banque (CSV ou Excel), puis importe-les ici, tous d’un coup.</p></div>
+      <div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer mes relevés</button></div>
       <div class="section"><button class="btn tinted" data-a="addAccount">Ajouter un compte à la main</button></div>`;
   }
-  const f = M.forecast(S);
-  const p = f.period;
-  const nextTxt = f.nextPay ? "le " + longDate(f.nextPay) : "fin de mois";
-  const color = f.left < 0 ? "bad" : f.perDay < 10 ? "warn" : "";
-  let h = header("Bonjour " + name);
-  h += `<div class="hero"><div class="lbl">Il te restera à la paie (${esc(nextTxt)})</div>
-    <div class="big ${color}">${eur0(f.left)}</div>
-    <div class="per">soit <b>${eur0(Math.max(0, f.perDay))} par jour</b> pendant ${plural(f.daysLeft, "jour")}</div>
-    <div class="lines">
-      <div class="line"><span>Solde aujourd’hui</span><span>${eur(f.balance)}</span></div>
-      <div class="line"><span>Charges fixes à venir</span><span>${signedEur(f.fixedSum)}</span></div>
-      <div class="line"><span>Dépenses prévues</span><span>${signedEur(-f.plannedSum)}</span></div>
-    </div></div>`;
-  if (f.missing.length) {
-    h += section("", `<button class="row" data-a="setBalance" data-id="${S.accounts.find((a) => a.name === f.missing[0]).id}"><div class="main"><div class="t warn">Solde de « ${esc(f.missing[0])} » inconnu</div>
-      <div class="s">Indique-le pour un prévisionnel juste</div></div>${I.chev}</button>`);
+  // bandeaux
+  const pb = M.pendingBilan(S);
+  if (pb) h += banner(GREEN, "star", "Ta paie est arrivée", `Voir le bilan de ${pb.title.toLowerCase()}`, `data-a="bilan" data-k="${pb.id}"`);
+  if (M.importDue(S)) h += banner(BLUE, "bell", "C’est le moment d’importer tes relevés", `Rappel du ${S.reminderDay} de chaque mois`, `data-a="import"`);
+  for (const al of M.subAlerts(S).slice(0, 2)) {
+    h += banner(ORANGE, "play", al.kind === "prix" ? `${al.name} : le prix change` : `Nouvel abonnement : ${al.name}`,
+      al.kind === "prix" ? `${eur(al.from)} → ${eur(al.to)} par mois · toucher pour masquer` : `${eur(al.to)} par mois · toucher pour masquer`, `data-a="ackSub" data-k="${esc(al.key)}"`);
   }
-  h += `<div class="btns"><button class="btn tinted" data-a="addPlanned">${I.cal} Prévoir une dépense</button></div>`;
+  const f = M.forecast(S);
+  if (f.missing.length) {
+    const a = S.accounts.find((x) => x.name === f.missing[0]);
+    h += banner(ORANGE, "bank", `Solde de « ${f.missing[0]} » inconnu`, "Indique-le pour un prévisionnel juste", `data-a="setBalance" data-id="${a.id}"`);
+  }
+  h += `<div class="sum"><div class="lbl">Reste jusqu’à la paie</div><div class="big ${f.left < 0 ? "bad" : ""}">${eur0(f.left)}</div>
+    <div class="per">soit <b class="num">${eur0(Math.max(0, f.perDay))} par jour</b> · paie ${f.nextPay ? "le " + longDate(f.nextPay) : "en fin de mois"}</div></div>`;
+  // dépenses de la semaine
+  const wk = weekSpend();
+  const out = f.period ? M.totals(S, f.period).out : 0;
+  h += hcard(BLUE, "pie", "Dépenses", "Cette semaine", `<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">${kpi(noUnit(eur0(wk.total)), "€")}
+    <div class="s num" style="text-align:right">${eur0(out)} depuis la paie</div></div><div style="margin-top:10px">${bars(wk.days, BLUE)}</div>`, `data-a="tab" data-k="stats"`);
+  // à venir
   const up = [...f.fixed.map((x) => ({ d: x.d, l: x.name, a: x.a, c: x.c, kind: "fixe" })), ...f.planned.map((x) => ({ d: x.d, l: x.l, a: -Math.abs(x.a), c: x.c, kind: "prévue", id: x.id }))]
     .sort((a, b) => (a.d < b.d ? -1 : 1));
-  if (up.length) {
-    const shown = ui.showAllUpcoming ? up : up.slice(0, 5);
-    h += section("D’ici la paie", shown.map((x) => {
-      const c = M.cat(S, x.c || "autre");
-      const late = x.d < todayStr();
-      return `<${x.id ? `button data-a="planned" data-id="${x.id}"` : "div"} class="row ind">${catIc(c, x.l)}<div class="main"><div class="t">${esc(x.l)}</div>
-        <div class="s ${late ? "warn" : ""}">${late ? "Prévue le " + longDate(x.d) + " · pas encore vue" : relDay(x.d)} · ${x.kind}</div></div>
-        <div class="v ${amountCls(x.a)}">${signedEur(x.a)}</div></${x.id ? "button" : "div"}>`;
-    }).join(""), { action: up.length > 5 ? `<button class="link" data-a="toggleUpcoming">${ui.showAllUpcoming ? "Moins" : "Tout voir (" + up.length + ")"}</button>` : "" });
+  h += hcard(ORANGE, "cal", "À venir avant la paie", up.length ? String(up.length) : "", (up.length ? up.slice(0, 5).map((x) => {
+    const late = x.d < todayStr();
+    return `<div class="mini" ${x.id ? `data-a="planned" data-id="${x.id}" role="button" tabindex="0"` : ""}>${ic(cat(x.c || "autre"), "sm")}<span class="n">${esc(x.l)} <span class="${late ? "warn" : ""}">· ${late ? "pas encore vue" : shortDay(x.d)}${x.kind === "prévue" ? ", prévue" : ""}</span></span><span class="a ${amountCls(x.a)}">${signedEur(x.a)}</span></div>`;
+  }).join("") : `<div class="s">Rien de prévu. Ajoute tes prochaines dépenses pour un prévisionnel juste.</div>`)
+    + `<button class="link" data-a="addPlanned" style="margin-top:8px;font-weight:600;min-height:44px">+ Prévoir une dépense</button>`);
+  // joint
+  const j = M.jointMonth(S);
+  if (j.accs.length) {
+    const r = j.budget ? j.spent / j.budget : 0;
+    h += hcard("#2DB24F", "cart", "Courses · compte joint", monthLabel(todayStr().slice(0, 7)).split(" ")[0],
+      `<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">${kpi(noUnit(eur0(j.left)), "€ restants")}<span class="s num">sur ${eur0(j.budget)}</span></div>${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#2DB24F")}`, `data-a="tab" data-k="joint"`);
   }
-  if (S.features.joint && S.features.patrimoine) h += jointCard();
-  if (p) {
-    const b = M.budget(S, p);
-    const over = b.rows.filter((r) => r.budget && r.spent > r.budget);
-    h += section("Depuis la paie", `<div class="row"><div class="main"><div class="t">Dépensé</div><div class="s">depuis le ${longDate(p.start)}</div></div><div class="v">${eur(b.totals.out)}</div></div>
-      ${b.totals.inc ? `<div class="row"><div class="main"><div class="t">Rentrées</div></div><div class="v pos">${signedEur(b.totals.inc)}</div></div>` : ""}
-      ${over.map((r) => `<button class="row" data-a="tab" data-k="budget"><div class="main"><div class="t bad">${esc(r.name)} : budget dépassé</div><div class="s">${eur0(r.spent)} sur ${eur0(r.budget)}</div></div>${I.chev}</button>`).join("")}`);
+  // objectifs
+  if (S.goals.length) {
+    h += hcard(INDIGO, "target", "Objectifs", String(S.goals.length), S.goals.slice(0, 2).map((g) => {
+      const st = M.goalStatus(g);
+      return `<div style="margin:6px 0 10px"><div style="display:flex;justify-content:space-between;font-size:15px;margin-bottom:6px"><span>${esc(g.name)}</span><span class="num muted">${eur0(g.saved)} / ${eur0(g.target)}</span></div>${bar(st.pct, g.color || INDIGO)}</div>`;
+    }).join(""), `data-a="openPage" data-k="goals"`);
   }
-  h += section("", `<button class="row ind" data-a="applePay"><span class="ic" style="--c:var(--accent)">${I.card}</span><div class="main"><div class="t">Récupérer mes paiements Apple Pay</div>
-    <div class="s">Fichier noté par le raccourci</div></div>${I.chev}</button>`);
+  const wait = (S.reimb || []).filter((r) => !r.done);
+  if (wait.length) {
+    h += hcard("#2FA39A", "back", "Remboursements attendus", eur0(wait.reduce((s, r) => s + r.a, 0)),
+      wait.slice(0, 3).map((r) => `<div class="mini"><span class="n">${esc(r.l)} <span>· depuis le ${longDate(r.d)}</span></span><span class="a pos">${signedEur(r.a)}</span></div>`).join(""), `data-a="openPage" data-k="reimb"`);
+  }
+  h += `<div style="height:12px"></div>` + section("", `<button class="row ind" data-a="applePay">${ic({ color: "#1C1C1E", icon: "card" })}<div class="main"><div class="t">Récupérer mes paiements Apple Pay</div>
+    <div class="s">Notés par le raccourci</div></div>${chev}</button>`);
   const last = S.accounts.map((a) => a.lastImport).filter(Boolean).sort().pop();
-  h += `<div class="section"><button class="btn" data-a="import">${I.down} Importer les relevés du mois</button>
-    ${last ? `<p class="foot" style="text-align:center">Dernier relevé : opérations jusqu’au ${longDate(last, true)}</p>` : ""}</div>`;
+  h += `<div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer les relevés du mois</button>
+    ${last ? `<p class="foot" style="text-align:center">Opérations connues jusqu’au ${longDate(last, true)}</p>` : ""}</div>`;
   return h;
 }
 
-function jointCard() {
-  const j = M.jointMonth(S);
-  if (!j.accs.length) return "";
-  const r = j.budget ? j.spent / j.budget : 0;
-  return section("Courses (compte joint)", `<button class="row" data-a="${S.features.patrimoine ? "openJoint" : "tab"}" data-k="joint" style="display:block">
-    <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span>${eur0(j.spent)} dépensés</span><span class="muted num">reste ${eur0(j.left)}</span></div>
-    ${bar(r, r > 1 ? "var(--red)" : r > 0.85 ? "var(--orange)" : "var(--green)")}</button>`);
-}
-
+// ------------------------------------------------------------------ Opérations
 function screenOps() {
-  let h = header("Opérations");
-  h += `<label class="search">${I.search}<input type="search" placeholder="Rechercher" value="${esc(ui.q)}" data-in="q" enterkeyhint="search"></label>`;
-  const accs = S.accounts.filter((a) => a.type !== "invest" && a.type !== "credit");
-  if (accs.length > 1) h += `<div class="seg">${[["all", "Tous"], ...accs.map((a) => [a.id, a.name])].map(([k, l]) =>
+  let h = titlebar("Opérations", { acts: avatarBtn() });
+  h += `<label class="search">${icon("search", 18, 2.2)}<input type="search" placeholder="Rechercher, ou #étiquette" value="${esc(ui.q)}" data-in="q" enterkeyhint="search" aria-label="Rechercher"></label>`;
+  const accs = S.accounts.filter((a) => a.type === "courant" || a.type === "joint" || a.type === "livret");
+  if (accs.length > 1) h += `<div class="chips">${[["all", "Tous"], ...accs.map((a) => [a.id, a.name])].map(([k, l]) =>
     `<button data-a="opsAcc" data-k="${k}" class="${ui.acc === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
-  const q = norm(ui.q);
-  let list = S.tx.filter((t) => (ui.acc === "all" || t.acc === ui.acc) && (!q || norm(t.l + " " + M.cat(S, t.c).name + " " + t.a.toFixed(2).replace(".", ",")).includes(q)))
+  const q = ui.q.trim();
+  const tagQ = q.startsWith("#") ? norm(q.slice(1)) : null, nq = norm(q);
+  let list = S.tx.filter((t) => (ui.acc === "all" || t.acc === ui.acc) && (!q || (tagQ != null ? (t.tags || []).some((g) => norm(g).startsWith(tagQ))
+    : norm(t.l + " " + cat(t.c).name + " " + t.a.toFixed(2).replace(".", ",") + " " + (t.tags || []).join(" ")).includes(nq))))
     .sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
-  if (!list.length) return h + `<div class="empty"><span class="ic" style="--c:var(--accent)">${I.list}</span><h3>${q ? "Aucun résultat" : "Aucune opération"}</h3><p>${q ? "" : "Importe un relevé depuis l’accueil."}</p></div>`;
+  if (!list.length) return h + `<div class="empty"><span class="ic" style="--c:${BLUE}">${icon("list")}</span><h3>${q ? "Aucun résultat" : "Aucune opération"}</h3><p>${q ? "" : "Importe un relevé depuis le résumé."}</p></div>`;
+  if (tagQ != null) h += `<p class="foot" style="margin:-6px 20px 14px">Total pour ${esc(q)} : <b class="num">${eur(-list.reduce((s, t) => s + t.a, 0))}</b> de dépenses</p>`;
   const total = list.length;
   list = list.slice(0, ui.opsLimit);
   const byDay = {};
   for (const t of list) (byDay[t.d] = byDay[t.d] || []).push(t);
-  for (const [d, ts] of Object.entries(byDay)) h += section(relDay(d), ts.map(txRow).join(""), { cap: true });
+  for (const [d, ts] of Object.entries(byDay)) {
+    const sum = ts.reduce((s, t) => s + t.a, 0);
+    h += section(relDay(d), ts.map(txRow).join(""), { cap: true, action: `<span class="cap num">${signedEur(sum)}</span>` });
+  }
   if (total > list.length) h += `<div class="section"><button class="btn tinted" data-a="moreOps">Voir plus (${total - list.length})</button></div>`;
   return h;
 }
 
-function screenBudget() {
+// ------------------------------------------------------------------ Stats
+function screenStats() {
+  let h = titlebar("Stats", { acts: avatarBtn() });
+  h += `<div class="seg">${[["budget", "Budget du mois"], ["trends", "Tendances"]].map(([k, l]) => `<button data-a="statsView" data-k="${k}" class="${ui.statsView === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const ps = M.periods(S);
-  if (!ps.length || !S.tx.length) return header("Budget") + `<div class="empty"><span class="ic" style="--c:var(--accent)">${I.pie}</span><h3>Pas encore de budget</h3><p>Importe tes relevés : l’app repère ta paie et tes charges fixes.</p></div>`;
+  if (!ps.length || !S.tx.length) return h + `<div class="empty"><span class="ic" style="--c:${BLUE}">${icon("pie")}</span><h3>Pas encore de stats</h3><p>Importe tes relevés : l’app repère ta paie, tes charges fixes et tes habitudes.</p></div>` + tools();
+  return h + (ui.statsView === "budget" ? statsBudget(ps) : statsTrends());
+}
+
+function statsBudget(ps) {
   if (ui.pIdx == null || ui.pIdx >= ps.length) { const cur = M.currentPeriod(S); ui.pIdx = Math.max(0, ps.findIndex((p) => p.id === cur.id)); }
-  const p = ps[ui.pIdx];
-  const b = M.budget(S, p);
-  let h = header("Budget");
-  h += `<div class="stepper"><button class="iconbtn" data-a="period" data-k="-1" ${ui.pIdx ? "" : "disabled style='opacity:.3'"} aria-label="Période précédente">${I.left}</button>
+  const p = ps[ui.pIdx], b = M.budget(S, p);
+  let h = `<div class="stepper"><button class="iconbtn" data-a="period" data-k="-1" ${ui.pIdx ? "" : "disabled style='opacity:.3'"} aria-label="Période précédente">${icon("chevl", 18, 2.6)}</button>
     <div class="ttl">${esc(p.title)}<div class="s">du ${longDate(p.start)} au ${longDate(p.end)}</div></div>
-    <button class="iconbtn" data-a="period" data-k="1" ${ui.pIdx < ps.length - 1 ? "" : "disabled style='opacity:.3'"} aria-label="Période suivante">${I.right}</button></div>`;
+    <button class="iconbtn" data-a="period" data-k="1" ${ui.pIdx < ps.length - 1 ? "" : "disabled style='opacity:.3'"} aria-label="Période suivante">${icon("chev", 18, 2.6)}</button></div>`;
   const t = b.totals;
-  h += section("", `<div class="row"><div class="main">Rentrées</div><div class="v pos">${signedEur(t.inc)}</div></div>
-    <div class="row"><div class="main">Dépenses</div><div class="v">${signedEur(-t.out)}</div></div>
-    ${t.sav ? `<div class="row"><div class="main">Mis de côté</div><div class="v">${signedEur(-t.sav)}</div></div>` : ""}
-    <div class="row"><div class="main"><b>Solde de la période</b></div><div class="v"><b>${signedEur(t.inc - t.out - t.sav)}</b></div></div>`);
+  const parts = b.rows.filter((r) => r.spent > 0).map((r) => ({ v: r.spent, color: r.color, name: r.name }));
+  const top = parts.slice(0, 4), rest = parts.slice(4).reduce((s, x) => s + x.v, 0);
+  if (rest) top.push({ v: rest, color: "#A2A2A8", name: "Autres" });
+  const tot = t.out || 1;
+  h += `<div class="section"><div class="group" style="padding:16px;display:flex;gap:16px;align-items:center">${donut(top, 140, 17, `<div><div class="kpi" style="font-size:24px">${eur0(t.out)}</div><div class="s">dépensés</div></div>`)}
+    <div class="legend" style="flex:1;min-width:0">${top.map((x) => `<div><i style="background:${x.color}"></i><span>${esc(x.name)}</span><span class="muted num">${Math.round((x.v / tot) * 100)} %</span></div>`).join("")}
+    <div style="border-top:.5px solid var(--sep);margin-top:6px;padding-top:6px;font-size:13px" class="muted">Rentrées <b class="num pos">${signedEur(t.inc, 0)}</b></div></div></div></div>`;
   const prog = p.start <= todayStr() && p.end >= todayStr() ? b.progress : 1;
-  h += section("Par catégorie", b.rows.length ? b.rows.map((r) => {
+  h += section("Enveloppes", b.rows.length ? b.rows.map((r) => {
     const ratio = r.budget ? r.spent / r.budget : 0;
-    return `<button class="row ind" data-a="catBudget" data-id="${r.id}" style="flex-wrap:wrap">${catIc(r)}
-      <div class="main"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t">${esc(r.name)}</span>
-      <span class="num">${eur0(r.spent)}${r.budget ? `<span class="muted"> / ${eur0(r.budget)}</span>` : ""}</span></div>
-      ${r.budget ? `<div style="margin-top:7px">${bar(ratio, budgetColor(ratio, prog), prog)}</div>` : `<div class="s">Pas de budget · toucher pour en fixer un</div>`}</div></button>`;
+    const left = r.budget ? (r.spent < r.budget ? `reste ${eur0(r.budget - r.spent)}` : r.spent === r.budget ? "pile le budget" : `${eur0(r.spent - r.budget)} de trop`) : "Pas de budget · toucher pour en fixer un";
+    return `<button class="row ind" data-a="catBudget" data-id="${r.id}">${ic(r)}
+      <div class="main"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(r.name)}</span>
+      <span class="num" style="font-size:15px;font-weight:600">${eur0(r.spent)}${r.budget ? `<span class="muted" style="font-weight:400"> / ${eur0(r.budget)}</span>` : ""}</span></div>
+      ${r.budget ? `<div style="margin:6px 0 3px">${bar(ratio, budgetColor(ratio, prog), prog)}</div>` : ""}<div class="s ${r.budget && ratio > 1 ? "bad" : ""}">${left}</div></div></button>`;
   }).join("") : `<div class="row muted">Aucune dépense sur cette période.</div>`, { foot: "Le trait sur les barres montre où tu en es dans la période." });
   const sal = M.salaryInfo(S);
   const rec = M.recurring(S).filter((r) => !(r.pos && sal.kw && norm(r.label).includes(norm(sal.kw))));
   if (rec.length) {
     const sumOut = rec.filter((r) => !r.pos).reduce((s, r) => s + r.perMonth, 0);
-    h += section("Charges fixes", rec.map((r) => `<button class="row ind" data-a="fixed" data-k="${esc(r.key)}">${catIc(M.cat(S, r.c), r.name)}
-      <div class="main"><div class="t">${esc(r.name)}</div><div class="s">${r.rhythm} · prochain ${relDay(r.next).toLowerCase()}</div></div>
+    h += section("Charges fixes", rec.map((r) => `<button class="row ind" data-a="fixed" data-k="${esc(r.key)}">${ic(cat(r.c))}
+      <div class="main"><div class="t">${esc(r.name)}</div><div class="s">${r.rhythm} · prochain ${shortDay(r.next)}</div></div>
       <div class="v ${r.pos ? "pos" : ""}">${r.pos ? "+" : "−"}${eur(r.amount)}</div></button>`).join(""),
     { foot: `Environ ${eur0(sumOut)} de charges fixes par mois, repérées dans tes relevés.` });
   }
-  return h;
+  return h + tools();
 }
 
-function screenPatrimoine() {
-  const nw = M.netWorth(S);
-  let h = header("Patrimoine", { right: `<button class="iconbtn" data-a="addAccount" aria-label="Ajouter un compte">${I.plus}</button>` });
-  const hist = Object.entries(S.history || {}).sort();
-  const prev = hist.length > 1 ? hist[hist.length - 2][1].net : null;
-  h += `<div class="hero"><div class="lbl">Patrimoine net</div><div class="big">${eur0(nw.net)}</div>
-    ${prev != null ? `<div class="per">${signedEur(nw.net - prev, 0)} depuis ${monthLabel(hist[hist.length - 2][0]).toLowerCase()}</div>` : `<div class="per">La courbe se construit mois après mois.</div>`}
-    ${hist.length > 1 ? sparkline(hist.map(([, v]) => v.net)) : ""}</div>`;
-  for (const [type, def] of Object.entries(ACCOUNT_TYPES)) {
-    if (type === "credit" && !S.features.credit) continue;
-    const rows = nw.rows.filter((r) => r.acc.type === type);
-    if (!rows.length) continue;
-    h += section(def.label === "Compte courant" ? "Comptes courants" : def.label === "Compte joint" ? "Compte joint" : def.label === "Livret / épargne" ? "Épargne" : def.label === "Crédit" ? "Crédit immo" : "Investissements",
-      rows.map((r) => {
-        const a = r.acc;
-        let s = a.bank || ACCOUNT_TYPES[a.type].label;
-        if (a.type === "invest") { const n = S.positions.filter((p) => p.acc === a.id).length; s = plural(n, "ligne"); }
-        if (a.type === "credit" && a.loan) { const ls = M.loanStatus(a.loan); if (ls) s = `${eur0(ls.payment)}/mois · fin ${monthLabel(ls.end).toLowerCase()}`; }
-        if (a.anchor && a.type !== "invest" && a.type !== "credit") s += " · solde du " + fmtDate(a.anchor.date);
-        return `<button class="row" data-a="account" data-id="${a.id}"><div class="main"><div class="t">${esc(a.name)}</div><div class="s">${esc(s)}</div></div>
-          <div class="v ${r.value < 0 ? "" : ""}">${r.value == null ? `<span class="warn">à indiquer</span>` : eur0(r.value)}</div>${I.chev}</button>`;
-      }).join(""), { action: `<span class="muted num" style="font-size:15px">${eur0(nw.by[type] || 0)}</span>` });
+function statsTrends() {
+  const tr = M.trends(S);
+  let h = "";
+  const curOut = tr.curT ? tr.curT.out : 0;
+  const diff = tr.avgOut ? Math.round(((curOut - tr.avgOut) / tr.avgOut) * 100) : 0;
+  h += `<div class="sum"><div class="lbl">Dépenses moyennes · ${plural(tr.past.length || 0, "mois", "mois")}</div>
+    <div><span class="big">${eur0(tr.avgOut)}</span><span class="muted" style="font-size:17px;font-weight:500"> / mois</span></div>
+    <div class="per">${tr.cur ? esc(tr.cur.title) + " en cours : " : ""}<b class="num ${diff <= 0 ? "pos" : "bad"}">${eur0(curOut)}, ${Math.abs(diff)} % de ${diff <= 0 ? "moins" : "plus"}</b></div></div>`;
+  // mois par mois + moyenne
+  const items = [...tr.past.map((p) => ({ l: p.short, v: p.t.out })), ...(tr.cur ? [{ l: tr.cur.short, v: curOut, cur: true }] : [])];
+  const max = Math.max(1, ...items.map((x) => x.v), tr.avgOut);
+  const H = 100;
+  h += `<div class="hc" style="--c:${BLUE}"><div style="position:relative">
+    <div class="bars" style="--c:${BLUE}">${items.map((x) => `<div class="b on"><div style="height:${H}px;display:flex;align-items:flex-end"><i style="width:24px;height:${Math.max(3, (x.v / max) * H)}px;border-radius:6px;${x.cur ? "opacity:.45" : ""}"></i></div><span>${esc(x.l)}</span></div>`).join("")}</div>
+    ${tr.avgOut ? `<div style="position:absolute;left:0;right:0;top:${H - (tr.avgOut / max) * H}px;border-top:1.5px dashed ${ORANGE}"></div>` : ""}</div>
+    <div style="font-size:12px;color:${ORANGE};font-weight:600;margin-top:8px">- - - moyenne ${eur0(tr.avgOut)} · mois en cours en clair</div></div>`;
+  // épargne
+  const m = Math.max(1, ...tr.past.map((x) => Math.max(x.t.inc, x.t.out)));
+  h += hcard(GREEN, "coins", "Ce que tu mets de côté", "6 mois", `<div style="display:flex;justify-content:space-between;align-items:flex-end">${kpi(String(Math.max(0, tr.rate)), "% de tes revenus")}
+    <div class="s num" style="text-align:right">${eur0(tr.yearSaved)} épargnés<br>en ${todayStr().slice(0, 4)}</div></div>
+    <div class="bars" style="margin-top:10px">${tr.past.map((p) => `<div class="b"><div style="height:70px;display:flex;align-items:flex-end;gap:3px"><i style="width:10px;height:${(p.t.inc / m) * 70}px;background:${GREEN}"></i><i style="width:10px;height:${(p.t.out / m) * 70}px;background:${BLUE}"></i></div><span>${esc(p.short)}</span></div>`).join("")}</div>
+    <div style="display:flex;gap:14px;font-size:12px;margin-top:6px" class="muted"><span><b style="color:${GREEN}">●</b> Rentrées</span><span><b style="color:${BLUE}">●</b> Dépenses</span></div>`);
+  // revenus
+  const ps = M.primeStats(S);
+  h += hcard("#2FA39A", "in", "Revenus moyens", "par mois", `<div class="mini"><span class="n">Salaire${S.features.primes ? " (primes comprises)" : ""}</span><span class="a">${eur0(tr.incBy.revenus)}</span></div>
+    ${S.features.primes && ps.list.length ? `<div class="mini"><span class="n"><span>dont primes nettes</span></span><span class="a">${eur0(ps.avg6)}</span></div>` : ""}
+    <div class="mini"><span class="n">CAF et autres aides</span><span class="a">${eur0(tr.incBy.aides)}</span></div>
+    ${tr.incBy.autre >= 1 ? `<div class="mini"><span class="n">Autres rentrées</span><span class="a">${eur0(tr.incBy.autre)}</span></div>` : ""}`);
+  // catégories vs moyenne
+  if (tr.cats.length) h += section("Par catégorie, ce mois-ci", tr.cats.slice(0, 6).map((x) => {
+    const c = cat(x.c), d = x.avg ? Math.round(((x.cur - x.avg) / x.avg) * 100) : 0, up = d > 0;
+    return `<div class="row ind">${ic(c)}<div class="main"><div class="t">${esc(c.name)}</div><div class="s num">moyenne ${eur0(x.avg)} / mois</div></div>
+      <div class="v" style="text-align:right">${eur0(x.cur)}<div class="s" style="font-weight:600;color:${x.cur ? (up ? RED : GREEN) : "var(--ink3)"}">${x.cur ? `${up ? "↑" : "↓"} ${Math.abs(d)} %` : "rien encore"}</div></div></div>`;
+  }).join(""));
+  const mers = tr.merchants.filter((x) => x.c !== "versjoint");
+  if (mers.length) h += section("Où va ton argent", mers.map((x) => `<div class="row ind">${ic(cat(x.c))}<div class="main"><div class="t">${esc(prettyLabel(x.l))}</div><div class="s">${plural(x.n, "fois", "fois")} en 6 mois</div></div><div class="v">${eur0(x.total)}</div></div>`).join(""));
+  // abonnements
+  const subs = M.subscriptions(S);
+  if (subs.length) {
+    const tot = subs.reduce((s, x) => s + x.amount, 0);
+    h += hcard(BLUE, "play", "Abonnements", `${subs.length} en cours`, `${kpi(noUnit(eur0(tot)), "€ / mois")}<div class="s num" style="margin:2px 0 8px">soit ${eur0(tot * 12)} par an</div>
+      ${subs.slice(0, 6).map((x) => `<div class="mini">${ic(cat(x.c), "sm")}<span class="n">${esc(x.name)}</span><span class="a">${eur(x.amount)}</span></div>`).join("")}`);
   }
-  h += `<div class="section"><button class="btn tinted" data-a="addAccount">${I.plus} Ajouter un compte</button></div>`;
-  if (S.positions.length) h += `<div class="section"><button class="btn tinted" data-a="refreshPrices">${I.chart} Mettre à jour les cours</button></div>`;
-  return h;
+  // habitudes
+  if (tr.wd.some((v) => v > 0)) {
+    const wdN = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+    const maxI = tr.wd.indexOf(Math.max(...tr.wd));
+    h += hcard(ORANGE, "pie", "Tes habitudes", "6 mois", `<div style="font-size:15px;margin-bottom:8px">Tu dépenses le plus le <b>${wdN[maxI]}</b>.</div>${bars(tr.wd.map((v, i) => ({ l: "LMMJVSD"[i], v, on: i === maxI, w: 18 })), ORANGE, 60)}`);
+  }
+  // calendrier de la période
+  if (tr.cur) {
+    const vals = Object.values(tr.days), mx = Math.max(1, ...vals);
+    const lead = (new Date(tr.cur.start + "T12:00").getDay() + 6) % 7;
+    let cells = "LMMJVSD".split("").map((d) => `<div class="h">${d}</div>`).join("") + "<div></div>".repeat(lead);
+    for (let d = tr.cur.start; d <= tr.cur.end; d = addDays(d, 1)) {
+      const v = tr.days[d] || 0, fut = d > todayStr();
+      const a = fut ? 0.05 : v ? 0.15 + 0.85 * (v / mx) : 0.06;
+      cells += `<div style="background:${fut ? "var(--fill)" : `rgba(10,122,255,${a.toFixed(2)})`};color:${a > 0.55 ? "#fff" : fut ? "var(--ink3)" : "inherit"}" title="${esc(fmtDate(d))} : ${esc(eur0(v))}">${+d.slice(8, 10)}</div>`;
+    }
+    h += hcard(BLUE, "cal", "Jour par jour", esc(tr.cur.title), `<div class="cal">${cells}</div>`);
+  }
+  // étiquettes
+  const tags = M.tagTotals(S);
+  if (tags.length) h += section("Étiquettes", tags.slice(0, 6).map((g) => `<button class="row" data-a="searchTag" data-k="${esc(g.tag)}">${ic({ color: BLUE, icon: "tag" })}<div class="main"><div class="t">#${esc(g.tag)}</div><div class="s">${plural(g.n, "opération")}</div></div><div class="v">${eur0(g.total)}</div>${chev}</button>`).join(""));
+  // année
+  if (tr.year.prev) {
+    const d = Math.round(((tr.year.cur - tr.year.prev) / tr.year.prev) * 100);
+    h += hcard(GREEN, "in", "Cette année", `${todayStr().slice(0, 4)} vs ${+todayStr().slice(0, 4) - 1}`, `<div style="display:flex;gap:12px"><div style="flex:1">${kpi(noUnit(eur0(tr.year.cur)), "€")}<div class="s">dépensés à ce jour</div></div>
+      <div style="flex:1"><div class="kpi" style="color:${d <= 0 ? GREEN : RED}">${d > 0 ? "+" : "−"}${Math.abs(d)} %</div><div class="s">par rapport à l’an dernier</div></div></div>`);
+  }
+  return h + tools();
 }
 
-function sparkline(vals) {
-  const w = 300, hgt = 80, min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
-  const pts = vals.map((v, i) => [(i / (vals.length - 1)) * w, hgt - 6 - ((v - min) / span) * (hgt - 12)]);
-  const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
-  return `<svg class="chart" viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none" style="height:80px;margin-top:12px" role="img" aria-label="Évolution du patrimoine">
-    <path d="${d} L${w} ${hgt} L0 ${hgt}Z" fill="var(--accent)" opacity=".12"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+function tools() {
+  return `<div style="height:10px"></div>` + section("Outils", [
+    ["goals", "target", INDIGO, "Objectifs", S.goals.length ? plural(S.goals.length, "objectif") : "Vacances, voiture, coussin de sécurité…"],
+    ["sim", "calc", ORANGE, "Simulateur", "Combien de temps pour… / combien il me restera si…"],
+    ...(S.features.primes ? [["primes", "star", GREEN, "Mes primes", "Montant brut chaque mois, net calculé"]] : []),
+    ["bilans", "doc", BLUE, "Bilans des mois passés", "Un résumé à chaque paie"],
+    ["reimb", "back", "#2FA39A", "Remboursements attendus", "Mutuelle, notes de frais, prêt à un ami"],
+  ].map(([k, ico, c, t, s]) => `<button class="row ind" data-a="${k === "sim" ? "simulator" : "openPage"}" data-k="${k}">${ic({ color: c, icon: ico })}<div class="main"><div class="t">${t}</div><div class="s">${esc(s)}</div></div>${chev}</button>`).join(""));
 }
 
+// ------------------------------------------------------------------ Joint
 function screenJoint() {
   const month = ui.jMonth || todayStr().slice(0, 7);
   const j = M.jointMonth(S, month);
-  let h = header("Compte joint");
+  let h = titlebar("Compte joint", { pre: monthLabel(month), acts: avatarBtn() });
   if (!j.accs.length) {
-    return h + `<div class="empty"><span class="ic" style="--c:var(--green)">${I.cart}</span><h3>Pas encore de compte joint</h3><p>Importe le relevé du compte joint : à l’import, choisis le type « Compte joint ».</p></div>
-      <div class="section"><button class="btn" data-a="import">${I.down} Importer un relevé</button></div>`;
+    return h + `<div class="empty"><span class="ic" style="--c:#2DB24F">${icon("cart")}</span><h3>Pas encore de compte joint</h3><p>Importe le relevé du compte joint : à l’import, choisis le type « Compte joint ».</p></div>
+      <div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer un relevé</button></div>`;
   }
-  h += `<div class="stepper"><button class="iconbtn" data-a="jMonth" data-k="-1" aria-label="Mois précédent">${I.left}</button><div class="ttl">${monthLabel(month)}</div>
-    <button class="iconbtn" data-a="jMonth" data-k="1" aria-label="Mois suivant" ${month >= todayStr().slice(0, 7) ? "disabled style='opacity:.3'" : ""}>${I.right}</button></div>`;
   const r = j.budget ? j.spent / j.budget : 0;
-  h += `<div class="hero"><div class="lbl">Reste pour les courses</div><div class="big ${j.left < 0 ? "bad" : ""}">${eur0(j.left)}</div>
-    <div class="per">${eur0(j.spent)} dépensés sur ${eur0(j.budget)}</div><div style="margin-top:12px">${bar(r, r > 1 ? "var(--red)" : r > 0.85 ? "var(--orange)" : "var(--green)")}</div>
-    <div class="lines"><div class="line"><span>Versements reçus</span><span>${signedEur(j.inn)}</span></div>
-    ${j.hasAnchor ? `<div class="line"><span>Solde du compte</span><span>${eur(j.balance)}</span></div>` : ""}</div></div>`;
-  h += j.tx.length ? section("Opérations", j.tx.map(txRow).join("")) : `<div class="empty"><p>Aucune opération ce mois-ci.</p></div>`;
+  h += `<div class="sum"><div class="lbl">Reste pour les courses</div><div class="big ${j.left < 0 ? "bad" : ""}">${eur0(j.left)}</div>
+    <div class="per num">${eur0(j.spent)} dépensés sur <b>${eur0(j.budget)}</b></div><div style="margin-top:12px">${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#2DB24F")}</div></div>`;
+  const ins = j.tx.filter((t) => t.a > 0);
+  h += hcard("#2DB24F", "in", "Versements du mois", eur0(j.inn), ins.length ? ins.map((t) => `<div class="mini"><span class="ic sm round" style="--c:${/ANAIS/.test(norm(t.l)) ? "#E5487F" : BLUE}">${esc((prettyLabel(t.l)[0] || "?").toUpperCase())}</span><span class="n">${esc(prettyLabel(t.l))} <span>· ${shortDay(t.d)}</span></span><span class="a pos">${signedEur(t.a)}</span></div>`).join("") : `<div class="s">Aucun versement ce mois-ci.</div>`);
+  h += `<div class="stepper" style="margin-top:8px"><button class="iconbtn" data-a="jMonth" data-k="-1" aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button><div class="ttl">${monthLabel(month)}</div>
+    <button class="iconbtn" data-a="jMonth" data-k="1" aria-label="Mois suivant" ${month >= todayStr().slice(0, 7) ? "disabled style='opacity:.3'" : ""}>${icon("chev", 18, 2.6)}</button></div>`;
+  const outs = j.tx.filter((t) => t.a < 0);
+  h += outs.length ? section("Courses du mois", outs.map(txRow).join("")) : `<div class="empty"><p>Aucune dépense ce mois-ci.</p></div>`;
   h += `<p class="foot" style="margin-bottom:24px">Bientôt : quand l’un de vous importe le relevé du joint, l’app de l’autre se mettra à jour toute seule.</p>`;
   return h;
 }
 
-function screenSettings() {
-  const prof = PROFILES[S.profile];
-  let h = header("Réglages");
-  h += section("Profil", `<div class="row"><div class="main">Profil</div><div class="v muted">${esc(prof.name)}</div></div>`);
-  h += section("Paie", `<div class="field"><label>Calcul</label><select data-in="payModeSel">
+// ------------------------------------------------------------------ Patrimoine
+function screenPatrimoine() {
+  const nw = M.netWorth(S);
+  let h = titlebar("Patrimoine", { acts: plusBtn("addAccount", "Ajouter un compte") + avatarBtn() });
+  const hist = Object.entries(S.history || {}).sort();
+  const prev = hist.length > 1 ? hist[hist.length - 2][1].net : null;
+  h += `<div class="sum" style="margin-bottom:8px"><div class="lbl">Patrimoine net</div><div class="big">${eur0(nw.net)}</div>
+    <div class="per">${prev != null ? `<b class="num ${nw.net - prev >= 0 ? "pos" : "bad"}">${signedEur(nw.net - prev, 0)}</b> depuis ${monthLabel(hist[hist.length - 2][0]).toLowerCase()}` : "La courbe se construit mois après mois."}</div></div>`;
+  if (hist.length > 1) h += `<div style="margin:0 16px 4px">${spark(hist.map(([, v]) => v.net), nw.net >= (prev || 0) ? GREEN : RED)}</div>
+    <div style="display:flex;justify-content:space-between;margin:0 18px 18px" class="s">${[hist[0], hist[Math.floor(hist.length / 2)], hist[hist.length - 1]].map(([mm]) => `<span>${MONTHS_S[+mm.slice(5, 7) - 1]}</span>`).join("")}</div>`;
+  else h += `<div style="height:10px"></div>`;
+  const groups = [["courant", "Comptes courants", "bank", BLUE], ["joint", "Compte joint", "cart", "#2DB24F"], ["livret", "Épargne", "coins", BLUE], ["invest", "Investissements", "in", GREEN], ["credit", "Immobilier et crédits", "key", "#34407A"]];
+  for (const [type, label, ico, color] of groups) {
+    if (type === "credit" && !S.features.credit) continue;
+    const rows = nw.rows.filter((r) => r.acc.type === type);
+    if (!rows.length) continue;
+    h += section(label, rows.map((r) => {
+      const a = r.acc;
+      let s = a.bank || ACCOUNT_TYPES[a.type].label, extra = "";
+      if (a.type === "invest") {
+        const ps = S.positions.filter((p) => p.acc === a.id), cost = ps.reduce((x, p) => x + (p.pru ? p.qty * p.pru : 0), 0);
+        s = plural(ps.length, "ligne");
+        if (cost) { const g = ((r.value - cost) / cost) * 100; extra = `<div class="s" style="text-align:right;font-weight:600;color:${g >= 0 ? GREEN : RED}">${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(0)} %</div>`; }
+      }
+      if (a.type === "credit" && a.loan) { const ls = M.loanStatus(a.loan); if (ls) s = `${eur0(ls.payment)}/mois · fin ${monthLabel(ls.end).toLowerCase()}`; }
+      if (a.type === "livret" && a.cap) s = Math.round(((r.value || 0) / a.cap) * 100) + " % du plafond";
+      return `<button class="row ind" data-a="account" data-id="${a.id}">${ic({ color, icon: ico })}<div class="main"><div class="t">${esc(a.name)}</div><div class="s">${esc(s)}</div></div>
+        <div class="v">${r.value == null ? `<span class="warn">à indiquer</span>` : eur0(r.value)}${extra}</div>${chev}</button>`;
+    }).join(""), { action: `<span class="muted num" style="font-size:15px">${eur0(nw.by[type] || 0)}</span>` });
+  }
+  if (S.positions.length) h += `<div class="section"><button class="btn tinted" data-a="refreshPrices">${icon("sync", 20)} Mettre à jour les cours</button></div>`;
+  return h;
+}
+
+// ------------------------------------------------------------------ pages secondaires
+function pageSettings() {
+  let h = titlebar("Réglages", { back: "Retour" });
+  h += section("Profil", `<div class="row"><div class="main">Profil</div><div class="v muted">${esc(me().name)}</div></div>`);
+  h += section("Paie", `<div class="field"><label for="pm">Calcul</label><select id="pm" data-in="payModeSel">
       ${[["fixe", "Date fixe"], ["auto", "Repérée dans le relevé"], ["mois", "Du 1er au 31"]].map(([k, l]) => `<option value="${k}" ${S.pay.mode === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    ${S.pay.mode === "fixe" ? `<div class="field"><label>Jour de paie</label><input type="number" inputmode="numeric" min="1" max="31" value="${S.pay.day}" data-in="payDay"></div>` : ""}
-    ${S.pay.mode === "auto" ? `<div class="field"><label>Mot-clé</label><input placeholder="${esc(M.salaryInfo(S).kw || "automatique")}" value="${esc(S.pay.kw || "")}" data-in="payKw"></div>` : ""}`,
-  { foot: S.pay.mode === "auto" ? "Mot-clé : un mot du libellé de ta paie si l’app se trompe (sinon laisse vide)." : "" });
-  h += section("Comptes", (S.accounts.length ? S.accounts.map((a) => `<button class="row" data-a="account" data-id="${a.id}"><div class="main"><div class="t">${esc(a.name)}</div>
-    <div class="s">${esc(ACCOUNT_TYPES[a.type].label)}${a.bank ? " · " + esc(a.bank) : ""}</div></div>${I.chev}</button>`).join("") : "")
+    ${S.pay.mode === "fixe" ? `<div class="field"><label for="pd">Jour de paie</label><input id="pd" type="number" inputmode="numeric" min="1" max="31" value="${S.pay.day}" data-in="payDay"></div>` : ""}
+    ${S.pay.mode === "auto" ? `<div class="field"><label for="pk">Mot-clé</label><input id="pk" placeholder="${esc(M.salaryInfo(S).kw || "automatique")}" value="${esc(S.pay.kw || "")}" data-in="payKw"></div>` : ""}`,
+  { foot: "Le bilan du mois s’ouvre dès que la paie arrive." });
+  h += section("Rappel d’import", `<div class="field"><label for="rd">Le</label><input id="rd" type="number" inputmode="numeric" min="1" max="28" value="${S.reminderDay}" data-in="reminderDay"><span class="muted">de chaque mois</span></div>
+    <button class="row" data-a="reminderHelp"><div class="main">Recevoir une notification</div>${chev}</button>`,
+  { foot: "Ce jour-là, le résumé te rappelle d’importer tes relevés. Pour une vraie notification, ajoute l’automatisation Raccourcis." });
+  h += section("Comptes", S.accounts.map((a) => `<button class="row" data-a="account" data-id="${a.id}"><div class="main"><div class="t">${esc(a.name)}</div>
+    <div class="s">${esc(ACCOUNT_TYPES[a.type].label)}${a.bank ? " · " + esc(a.bank) : ""}</div></div>${chev}</button>`).join("")
     + `<button class="row" data-a="addAccount"><div class="main" style="color:var(--accent)">Ajouter un compte</div></button>`);
-  h += section("Classement", `<button class="row" data-a="cats"><div class="main">Catégories et budgets</div><div class="v muted">${S.categories.length}</div>${I.chev}</button>
-    <button class="row" data-a="rules"><div class="main">Règles de classement</div><div class="v muted">${S.rules.length}</div>${I.chev}</button>`);
-  h += section("Compte joint", `<div class="field"><label>Budget courses</label><input type="number" inputmode="decimal" value="${S.joint.budget}" data-in="jointBudget"><span class="muted">€/mois</span></div>`);
-  h += section("Apple Pay", `<button class="row" data-a="applePayHelp"><div class="main">Installer le raccourci Apple Pay</div>${I.chev}</button>
-    <button class="row" data-a="applePay"><div class="main">Récupérer mes paiements</div>${I.chev}</button>`);
-  if (S.features.invest) h += section("Cours de bourse", `<div class="field"><label>Clé Twelve Data</label><input placeholder="à coller ici" value="${esc(S.priceApi.key)}" data-in="priceKey" autocomplete="off" autocapitalize="off"></div>`,
-    { foot: "Gratuite sur twelvedata.com (« Get free API key »). Seul le symbole de l’action est envoyé pour connaître son cours." });
-  h += section("Sauvegarde", `<button class="row" data-a="export"><div class="main">Exporter une sauvegarde</div>${I.chev}</button>
-    <button class="row" data-a="restore"><div class="main">Restaurer une sauvegarde</div>${I.chev}</button>
-    <button class="row" data-a="backups"><div class="main">Copies automatiques</div>${I.chev}</button>`,
+  h += section("Classement", `<button class="row" data-a="openPage" data-k="cats"><div class="main">Catégories et budgets</div><div class="v muted">${S.categories.length}</div>${chev}</button>
+    <button class="row" data-a="rules"><div class="main">Règles de classement</div><div class="v muted">${S.rules.length}</div>${chev}</button>`);
+  h += section("Compte joint", `<div class="field"><label for="jb">Budget courses</label><input id="jb" type="number" inputmode="decimal" value="${S.joint.budget}" data-in="jointBudget"><span class="muted">€/mois</span></div>`);
+  if (S.features.primes) h += section("Primes", `<div class="field"><label for="pc">Cotisations</label><input id="pc" inputmode="decimal" value="${S.primeRates.cotis}" data-in="primeCotis"><span class="muted">%</span></div>
+    <div class="field"><label for="pp">Impôt à la source</label><input id="pp" inputmode="decimal" value="${S.primeRates.pas}" data-in="primePas"><span class="muted">%</span></div>`,
+  { foot: "Net = brut − cotisations (environ 22 % pour un salarié du privé, 25 % pour un cadre) − ton taux de prélèvement à la source (sur ta fiche de paie)." });
+  h += section("Apple Pay", `<button class="row" data-a="applePayHelp"><div class="main">Installer le raccourci Apple Pay</div>${chev}</button>
+    <button class="row" data-a="applePay"><div class="main">Récupérer mes paiements</div>${chev}</button>`);
+  if (S.features.invest) h += section("Cours de bourse", `<div class="field"><label for="pk2">Clé Twelve Data</label><input id="pk2" placeholder="à coller ici" value="${esc(S.priceApi.key)}" data-in="priceKey" autocomplete="off" autocapitalize="off"></div>`,
+    { foot: "Gratuite sur twelvedata.com. Seul le symbole de l’action est envoyé pour connaître son cours." });
+  h += section("Sauvegarde", `<button class="row" data-a="export"><div class="main">Exporter une sauvegarde</div>${chev}</button>
+    <button class="row" data-a="restore"><div class="main">Restaurer une sauvegarde</div>${chev}</button>
+    <button class="row" data-a="backups"><div class="main">Copies automatiques</div>${chev}</button>`,
   { foot: "Tout est enregistré dans ce téléphone. Exporte une sauvegarde dans Fichiers → iCloud Drive après chaque import du mois." });
   h += section("", `<button class="row" data-a="wipe"><div class="main bad">Tout effacer</div></button>`);
-  h += `<p class="foot" style="text-align:center;margin-bottom:24px">${APP_NAME} · version 0.1</p>`;
+  h += `<p class="foot" style="text-align:center;margin-bottom:24px">${APP_NAME} · version 0.2</p>`;
+  return h;
+}
+
+function pageCats() {
+  let h = titlebar("Catégories", { back: "Réglages", acts: plusBtn("catEdit", "Nouvelle catégorie") });
+  h += section("", S.categories.map((c) => `<button class="row ind" data-a="catEdit" data-id="${c.id}">${ic(c)}<div class="main"><div class="t">${esc(c.name)}</div>
+    <div class="s">${c.budget ? "Budget " + eur0(c.budget) + " par période" : "Pas de budget"}</div></div>${chev}</button>`).join(""));
+  return h;
+}
+
+function pageGoals() {
+  let h = titlebar("Objectifs", { back: "Retour", acts: plusBtn("goal", "Nouvel objectif") });
+  if (!S.goals.length) return h + `<div class="empty"><span class="ic" style="--c:${INDIGO}">${icon("target")}</span><h3>Un projet en tête ?</h3><p>Vacances, voiture, coussin de sécurité… L’app te dit combien mettre de côté chaque mois.</p></div>
+    <div class="section"><button class="btn" data-a="goal">Créer un objectif</button></div>`;
+  for (const g of S.goals) {
+    const st = M.goalStatus(g);
+    h += `<button class="hc" data-a="goal" data-id="${g.id}" style="--c:${g.color || INDIGO}"><div class="hc-h">${icon(g.icon || "target", 17, 2.2)}<span>${esc(g.name)}</span><span class="r">${g.date ? "pour " + monthLabel(g.date.slice(0, 7)).toLowerCase() : ""}</span>${chev}</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">${kpi(noUnit(eur0(g.saved)), "€")}<span class="s num">sur ${eur0(g.target)}</span></div>${bar(st.pct, g.color || INDIGO)}
+      <div class="s" style="margin-top:8px">${st.done ? "Objectif atteint, bravo !" : st.perMonth != null ? `Mets <b class="num" style="color:var(--ink)">${eur0(st.perMonth)} par mois</b> pour y arriver à temps` : `Encore ${eur0(st.left)}`}</div></button>`;
+  }
+  return h;
+}
+
+function pagePrimes() {
+  const st = M.primeStats(S);
+  let h = titlebar("Mes primes", { back: "Retour", acts: plusBtn("prime", "Ajouter une prime") });
+  h += `<div class="sum"><div class="lbl">Prime nette moyenne · 6 mois</div><div class="big">${eur0(st.avg6)}</div><div class="per num">${eur0(st.avgBrut6)} brut en moyenne · sur 12 mois ${eur0(st.avg12)} net</div></div>`;
+  h += `<div class="stat3"><div><b>${eur0(st.yearNet)}</b><span>net en ${todayStr().slice(0, 4)}</span></div><div><b>${eur0(st.yearBrut)}</b><span>brut en ${todayStr().slice(0, 4)}</span></div><div><b>${st.list.length}</b><span>mois saisis</span></div></div>`;
+  if (st.list.length > 1) h += `<div class="hc" style="--c:${GREEN}">${bars([...st.list].slice(0, 12).reverse().map((p, i, a) => ({ l: MONTHS_S[+p.month.slice(5, 7) - 1], v: p.net, on: i === a.length - 1, w: 16 })), GREEN, 80)}</div>`;
+  h += st.list.length ? section("Mois par mois", st.list.map((p) => `<button class="row" data-a="prime" data-id="${p.id}"><div class="main"><div class="t">${monthLabel(p.month)}</div><div class="s num">${eur(p.brut)} brut</div></div><div class="v pos">${eur(p.net)}</div>${chev}</button>`).join(""),
+    { foot: "Les primes sont déjà comprises dans ta paie : elles ne sont pas comptées une deuxième fois dans le budget." })
+    : `<div class="section"><button class="btn" data-a="prime">Ajouter la prime du mois</button></div>`;
+  return h;
+}
+
+function pageBilans() {
+  let h = titlebar("Bilans", { back: "Retour" });
+  const past = M.pastPeriods(S, 12).reverse();
+  if (!past.length) return h + `<div class="empty"><p>Le premier bilan arrivera à ta prochaine paie.</p></div>`;
+  h += section("", past.map((p) => `<button class="row" data-a="bilan" data-k="${p.id}"><div class="main"><div class="t">${esc(p.title)}</div><div class="s num">${eur0(p.t.out)} dépensés · ${signedEur(p.t.inc - p.t.out, 0)}</div></div>${chev}</button>`).join(""));
+  return h;
+}
+
+function pageReimb() {
+  let h = titlebar("Remboursements", { back: "Retour", acts: plusBtn("reimbAdd", "Ajouter") });
+  const wait = S.reimb.filter((r) => !r.done), done = S.reimb.filter((r) => r.done).slice(-10).reverse();
+  h += `<div class="sum"><div class="lbl">En attente</div><div class="big">${eur0(wait.reduce((s, r) => s + r.a, 0))}</div><div class="per">L’app les coche toute seule quand l’argent arrive sur un relevé.</div></div>`;
+  if (wait.length) h += section("En attente", wait.map((r) => `<button class="row" data-a="reimbAdd" data-id="${r.id}"><div class="main"><div class="t">${esc(r.l)}</div><div class="s">depuis le ${longDate(r.d)}${r.from ? " · " + esc(r.from) : ""}</div></div><div class="v pos">${signedEur(r.a)}</div>${chev}</button>`).join(""));
+  else h += `<div class="section"><button class="btn tinted" data-a="reimbAdd">Ajouter un remboursement attendu</button></div>`;
+  if (done.length) h += section("Reçus", done.map((r) => `<div class="row"><div class="main"><div class="t">${esc(r.l)}</div><div class="s">reçu le ${longDate(r.doneDate || r.d)}</div></div><div class="v muted">${signedEur(r.a)}</div>${icon("check", 18, 2.6, GREEN)}</div>`).join(""));
   return h;
 }
 
 // ------------------------------------------------------------------ rendu
+const SCREENS = { home: screenHome, ops: screenOps, stats: screenStats, joint: screenJoint, patrimoine: screenPatrimoine };
+const PAGES = { settings: pageSettings, cats: pageCats, goals: pageGoals, primes: pagePrimes, bilans: pageBilans, reimb: pageReimb };
+const TABS = { home: ["Résumé", "home"], ops: ["Opérations", "list"], stats: ["Stats", "pie"], joint: ["Joint", "cart"], patrimoine: ["Patrimoine", "bank"] };
+const tabs = () => ["home", "ops", "stats", "joint", ...(S.features.patrimoine ? ["patrimoine"] : [])];
+
 function render() {
+  document.body.classList.toggle("discret", !!S.privacy);
   if (!S.profile || ui.welcome) {
     app.innerHTML = screenWelcome(ui.welcome || 1);
     document.querySelector(".tabbar")?.remove();
     return;
   }
-  const fn = { home: screenHome, ops: screenOps, budget: screenBudget, patrimoine: screenPatrimoine, joint: screenJoint, settings: screenSettings }[ui.tab];
   const y = window.scrollY;
-  app.innerHTML = fn();
+  app.innerHTML = ui.page ? PAGES[ui.page]() : SCREENS[ui.tab]();
   let tb = document.querySelector(".tabbar");
   if (!tb) { tb = document.createElement("nav"); tb.className = "tabbar"; tb.setAttribute("aria-label", "Onglets"); document.body.appendChild(tb); }
-  tb.innerHTML = `<div class="tabs">${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${ui.tab === k ? "on" : ""}" aria-current="${ui.tab === k ? "page" : "false"}">${TAB_DEFS[k][1]}<span>${TAB_DEFS[k][0]}</span></button>`).join("")}</div>
-    <button class="fab" data-a="addExpense" aria-label="Ajouter une dépense">${I.plus}</button>`;
+  tb.innerHTML = `<div class="tabs">${tabs().map((k) => `<button data-a="tab" data-k="${k}" class="${!ui.page && ui.tab === k ? "on" : ""}" aria-current="${!ui.page && ui.tab === k ? "page" : "false"}">${icon(TABS[k][1], 24, 1.8)}<span>${TABS[k][0]}</span></button>`).join("")}</div>
+    <button class="fab" data-a="addExpense" aria-label="Ajouter une dépense">${icon("plus", 26, 2.4)}</button>`;
   window.scrollTo(0, ui.keepScroll ? y : 0);
   ui.keepScroll = false;
   onScroll();
 }
 function rerender() { ui.keepScroll = true; render(); }
-function onScroll() { document.querySelector(".nav")?.classList.toggle("scrolled", window.scrollY > 36); }
+function onScroll() { document.querySelector(".nav")?.classList.toggle("scrolled", window.scrollY > 44); }
 window.addEventListener("scroll", onScroll, { passive: true });
 
 function commit(msg) { M.snapshot(S); Store.save(S); rerender(); if (msg) toast(msg); }
 
-// ------------------------------------------------------------------ feuilles modales et toasts
-let sheetDone = null;
-function openSheet(title, body, { done = null, doneLabel = "OK", cancel = "Annuler" } = {}) {
-  closeSheet(true);
-  sheetDone = done;
+// ------------------------------------------------------------------ feuilles (empilables)
+function openSheet(title, body, { done = null, doneLabel = "OK", stack = false } = {}) {
+  if (!stack) closeAll();
+  const depth = document.querySelectorAll(".sheet").length;
   const scrim = document.createElement("div"); scrim.className = "scrim"; scrim.dataset.a = "closeSheet";
   const sh = document.createElement("div"); sh.className = "sheet"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", title);
-  sh.innerHTML = `<div class="grab"></div><div class="sh"><button class="iconbtn" data-a="closeSheet">${cancel}</button><h3>${esc(title)}</h3>
-    ${done ? `<button class="iconbtn done" data-a="sheetDone">${doneLabel}</button>` : `<span style="min-width:70px"></span>`}</div>${body}`;
+  sh.style.zIndex = 41 + depth * 2; scrim.style.zIndex = 40 + depth * 2;
+  if (depth) sh.style.top = `calc(var(--safe-t) + ${20 + depth * 12}px)`;
+  sh._done = done;
+  sh.innerHTML = `<div class="sh"><button class="iconbtn" data-a="closeSheet" aria-label="Fermer">${icon("x", 16, 2.6)}</button><h3>${esc(title)}</h3>
+    ${done ? `<button class="iconbtn done" data-a="sheetDone">${doneLabel}</button>` : `<span style="min-width:44px"></span>`}</div>${body}`;
   document.body.append(scrim, sh);
   document.body.style.overflow = "hidden";
   requestAnimationFrame(() => { scrim.classList.add("on"); sh.classList.add("on"); });
   return sh;
 }
-function closeSheet(instant = false) {
-  const els = document.querySelectorAll(".sheet, .scrim");
-  document.body.style.overflow = "";
-  els.forEach((e) => { if (instant) e.remove(); else { e.classList.remove("on"); setTimeout(() => e.remove(), 320); } });
+function topSheet() { const s = document.querySelectorAll(".sheet:not(.closing)"); return s[s.length - 1]; }
+function closeSheet() {
+  const sh = topSheet(); if (!sh) return;
+  const sc = sh.previousElementSibling;
+  sh.classList.add("closing");
+  [sh, sc].forEach((e) => { if (e) { e.classList.remove("on"); setTimeout(() => e.remove(), 400); } });
+  if (!topSheet()) document.body.style.overflow = "";
 }
+function closeAll() { document.querySelectorAll(".sheet, .scrim").forEach((e) => e.remove()); document.body.style.overflow = ""; }
 let toastT;
 function toast(text) {
   let t = document.querySelector(".toast");
@@ -337,10 +535,13 @@ function toast(text) {
   requestAnimationFrame(() => t.classList.add("on"));
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2800);
 }
-const sheetVal = (name) => { const e = document.querySelector(`.sheet [name="${name}"]`); return e ? e.value.trim() : ""; };
-const catGrid = (sel, only) => `<div class="cats">${S.categories.filter((c) => !only || only(c)).map((c) =>
-  `<button data-a="pickCat" data-id="${c.id}" class="${c.id === sel ? "on" : ""}">${catIc(c)}<span>${esc(c.name)}</span></button>`).join("")}</div>`;
-const spendCats = (c) => !["revenus", "interne", "dd"].includes(c.id);
+const sheetVal = (name, sh = topSheet()) => { const e = sh && sh.querySelector(`[name="${name}"]`); return e ? e.value.trim() : ""; };
+const spendCats = (c) => !["revenus", "aides", "interne", "dd"].includes(c.id);
+function catGrid(sel, only = null) {
+  return `<div class="cats" data-only="${only ? "spend" : ""}">${S.categories.filter((c) => !only || only(c)).map((c) =>
+    `<button data-a="pickCat" data-id="${c.id}" class="${c.id === sel ? "on" : ""}" style="--accent:${c.color}">${ic(c, "round")}<span>${esc(c.name)}</span></button>`).join("")}
+    <button data-a="catEdit" data-from="grid"><span class="ic round tint" style="--c:var(--accent)">${icon("plus", 17, 2.4)}</span><span style="font-weight:600;color:var(--accent)">Nouvelle</span></button></div>`;
+}
 function pickFile(accept, multiple = false) {
   return new Promise((res) => {
     const i = document.createElement("input");
@@ -349,60 +550,69 @@ function pickFile(accept, multiple = false) {
     i.click();
   });
 }
+const amountField = (v = "") => `<div class="section" style="margin-bottom:12px"><input class="amount-input" name="a" type="text" inputmode="decimal" placeholder="0,00 €" value="${v}" autocomplete="off" aria-label="Montant"></div>`;
+const parseTags = (s) => [...new Set(String(s || "").split(/[\s,]+/).map((x) => x.replace(/^#/, "").trim().toLowerCase()).filter(Boolean))];
+const num = (v) => { const n = parseAmount(v); return isNaN(n) ? 0 : n; };
 
 // ------------------------------------------------------------------ actions
 const A = {
-  tab: (d) => { closeSheet(true); ui.tab = d.k; if (d.k === "budget") ui.pIdx = null; render(); },
+  tab: (d) => { closeAll(); ui.page = null; ui.tab = d.k; if (d.k === "stats") ui.pIdx = null; render(); },
+  openPage: (d) => { closeAll(); ui.page = d.k; render(); },
+  back: () => { ui.page = ui.page === "cats" ? "settings" : null; render(); },
   closeSheet: () => closeSheet(),
-  sheetDone: async () => { if (sheetDone && (await sheetDone()) !== false) closeSheet(); },
-  toggleUpcoming: () => { ui.showAllUpcoming = !ui.showAllUpcoming; rerender(); },
+  sheetDone: async () => { const sh = topSheet(); if (sh && sh._done && (await sh._done()) !== false) closeSheet(); },
+  privacy: () => { S.privacy = !S.privacy; Store.save(S); rerender(); toast(S.privacy ? "Montants masqués" : "Montants affichés"); },
   opsAcc: (d) => { ui.acc = d.k; ui.opsLimit = 150; rerender(); },
   moreOps: () => { ui.opsLimit += 300; rerender(); },
   period: (d) => { ui.pIdx += +d.k; rerender(); },
+  statsView: (d) => { ui.statsView = d.k; rerender(); },
   jMonth: (d) => { ui.jMonth = shiftMonth(ui.jMonth || todayStr().slice(0, 7), +d.k); rerender(); },
-  openJoint: () => { ui.tab = "joint"; render(); },
+  searchTag: (d) => { ui.tab = "ops"; ui.page = null; ui.q = "#" + d.k; render(); },
+  ackSub: (d) => { S.subsAck[d.k] = 1; commit("Noté"); },
 
-  pickProfile: (d) => { S.profile = d.k; S.features = { ...PROFILES[d.k].features }; S.pay.mode = d.k === "emerick" ? "fixe" : "auto"; ui.welcome = 2; render(); },
+  pickProfile: (d) => {
+    S.profile = d.k; S.features = { ...PROFILES[d.k].features };
+    if (d.k === "emerick") { S.pay = { mode: "fixe", day: 5, kw: "" }; S.reminderDay = 5; } else S.pay.mode = "auto";
+    ui.welcome = 2; render();
+  },
   payMode: (d) => { S.pay.mode = d.k; render(); },
   finishWelcome: () => { ui.welcome = null; Store.save(S); render(); },
 
   pickCat: (d, el) => { el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el)); el.closest(".sheet").dataset.cat = d.id; },
 
-  // ---- import des relevés
   import: async () => {
     const files = await pickFile(".csv,.xlsx,.xls,.txt,.html,.htm,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", true);
     if (!files.length) return;
     const found = [], errors = [];
     for (const f of files) {
-      try {
-        for (const r of analyse(await readBankFile(await f.arrayBuffer(), f.name), f.name)) found.push({ file: f.name, res: r });
-      } catch (e) { errors.push(f.name + " : " + e.message); }
+      try { for (const r of analyse(await readBankFile(await f.arrayBuffer(), f.name), f.name)) found.push({ file: f.name, res: r }); }
+      catch (e) { errors.push(f.name + " : " + e.message); }
     }
-    if (!found.length) { openSheet("Import impossible", `<div class="section"><div class="group">${errors.map((e) => `<div class="row">${esc(e)}</div>`).join("")}</div></div>`); return; }
+    if (!found.length) { openSheet("Import impossible", section("", errors.map((e) => `<div class="row">${esc(e)}</div>`).join(""))); return; }
     importSheet(found, errors);
   },
-
-  // ---- opérations
   tx: (d) => txSheet(S.tx.find((t) => t.id === d.id)),
   addExpense: () => expenseSheet(),
   addPlanned: () => plannedSheet(),
   planned: (d) => plannedSheet(S.planned.find((p) => p.id === d.id)),
   catBudget: (d) => catBudgetSheet(d.id),
+  catEdit: (d) => catSheet(d.id ? S.categories.find((c) => c.id === d.id) : null, d.from === "grid"),
   fixed: (d) => fixedSheet(d.k),
-
-  // ---- comptes
   addAccount: () => accountSheet(),
   account: (d) => accountSheet(S.accounts.find((a) => a.id === d.id)),
   setBalance: (d) => balanceSheet(S.accounts.find((a) => a.id === d.id)),
+  goal: (d) => goalSheet(d.id ? S.goals.find((g) => g.id === d.id) : null),
+  prime: (d) => primeSheet(d.id ? S.primes.find((p) => p.id === d.id) : null),
+  simulator: () => simSheet(),
+  bilan: (d) => bilanSheet(d.k),
+  reimbAdd: (d) => reimbSheet(d.id ? S.reimb.find((r) => r.id === d.id) : null),
   refreshPrices: async () => {
     let ok = 0, err = "";
     for (const p of S.positions.filter((p) => p.symbol)) {
       try { p.price = await fetchPrice(p, S.priceApi.key); p.priceDate = todayStr(); ok++; } catch (e) { err = e.message; }
     }
-    commit(ok ? `${plural(ok, "cours mis", "cours mis")} à jour` : err || "Aucun cours à mettre à jour");
+    commit(ok ? `${ok} cours mis à jour` : err || "Aucun cours à mettre à jour");
   },
-
-  // ---- Apple Pay
   applePay: async () => {
     const [f] = await pickFile(".txt,.csv,text/plain");
     if (!f) return;
@@ -418,9 +628,10 @@ const A = {
     commit(n ? plural(n, "paiement ajouté", "paiements ajoutés") : "Aucun nouveau paiement");
   },
   applePayHelp: () => applePayHelpSheet(),
-
-  // ---- réglages
-  cats: () => catsSheet(),
+  reminderHelp: () => openSheet("Notification de rappel", `<div class="section"><div class="group" style="padding:14px 16px">
+    <ol class="steps"><li>Ouvre l’app <b>Raccourcis</b> → onglet <b>Automatisation</b> → <b>+</b>.</li>
+    <li>Choisis <b>Heure de la journée</b>, 9:00, <b>Mensuel</b>, le <b>${S.reminderDay}</b>.</li><li>« Exécuter immédiatement ».</li>
+    <li>Action <b>Afficher la notification</b> : « Importe tes relevés du mois ».</li><li>Ajoute ensuite l’action <b>Ouvrir l’URL</b> avec l’adresse de l’app, pour l’ouvrir d’un toucher.</li></ol></div></div>`),
   rules: () => rulesSheet(),
   export: async () => {
     const f = Store.exportFile(S);
@@ -433,17 +644,17 @@ const A = {
     try {
       const s = Store.parseBackup(await f.text());
       if (!confirm("Remplacer toutes les données de ce téléphone par cette sauvegarde ?")) return;
-      S = s; await Store.save(S, true); render(); toast("Sauvegarde restaurée");
+      S = migrate(s); await Store.save(S, true); render(); toast("Sauvegarde restaurée");
     } catch (e) { alert(e.message); }
   },
   backups: async () => {
     const ks = await Store.backups();
-    openSheet("Copies automatiques", section("", ks.length ? ks.map((k) => `<button class="row" data-a="useBackup" data-k="${k}"><div class="main">${longDate(k.slice(7), true)}</div>${I.chev}</button>`).join("") : `<div class="row muted">Aucune copie pour l’instant.</div>`,
+    openSheet("Copies automatiques", section("", ks.length ? ks.map((k) => `<button class="row" data-a="useBackup" data-k="${k}"><div class="main">${longDate(k.slice(7), true)}</div>${chev}</button>`).join("") : `<div class="row muted">Aucune copie pour l’instant.</div>`,
       { foot: "Une copie par jour d’utilisation, les 14 dernières sont gardées." }));
   },
   useBackup: async (d) => {
     if (!confirm("Revenir à la copie du " + longDate(d.k.slice(7), true) + " ?")) return;
-    S = Store.upgrade(await Store.readBackup(d.k)); await Store.save(S, true); closeSheet(); render(); toast("Copie restaurée");
+    S = migrate(Store.upgrade(await Store.readBackup(d.k))); await Store.save(S, true); closeAll(); render(); toast("Copie restaurée");
   },
   wipe: async () => {
     if (!confirm("Effacer toutes les données de l’app sur ce téléphone ? Pense à exporter une sauvegarde avant.")) return;
@@ -451,39 +662,38 @@ const A = {
   },
 };
 
-// ------------------------------------------------------------------ feuilles
+// ------------------------------------------------------------------ feuilles détaillées
 function importSheet(found, errors) {
   const accOpts = (sel) => S.accounts.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("") + `<option value="new" ${sel === "new" ? "selected" : ""}>Nouveau compte…</option>`;
-  const items = found.map((f) => {
-    const m = M.matchAccount(S, f.res);
-    return { ...f, acc: m ? m.id : "new", name: f.res.bank || f.file.replace(/\.[^.]+$/, ""), type: f.res.type };
-  });
-  const body = items.map((it, i) => {
+  const items = found.map((f) => { const m = M.matchAccount(S, f.res); return { ...f, acc: m ? m.id : "new", name: f.res.bank || f.file.replace(/\.[^.]+$/, ""), type: f.res.type }; });
+  const body = `<div style="height:6px"></div>` + items.map((it, i) => {
     const ds = it.res.tx.map((t) => t.d).sort();
-    return `<div class="section"><div class="section-h"><span class="cap">${esc(it.file)}${it.res.sheet && it.res.sheet !== it.file ? " · " + esc(it.res.sheet) : ""}</span></div><div class="group">
+    return `<div class="section"><div class="section-h"><span class="cap">${esc(it.file)}</span></div><div class="group">
       <div class="row"><div class="main"><div class="t">${plural(it.res.tx.length, "opération")}</div><div class="s">du ${fmtDate(ds[0])} au ${fmtDate(ds[ds.length - 1])}${it.res.bank ? " · " + esc(it.res.bank) : ""}</div></div>
-      ${it.res.balance ? `<div class="v"><div class="s">solde</div>${eur(it.res.balance.bal)}</div>` : ""}</div>
+      ${it.acc !== "new" ? icon("check", 20, 2.6, GREEN) : ""}</div>
       <div class="field"><label>Compte</label><select data-imp="${i}" data-k="acc">${accOpts(it.acc)}</select></div>
-      <div class="newacc ${it.acc === "new" ? "" : "hidden"}" data-new="${i}">
+      <div class="${it.acc === "new" ? "" : "hidden"}" data-new="${i}">
         <div class="field"><label>Nom</label><input data-imp="${i}" data-k="name" value="${esc(it.name)}"></div>
         <div class="field"><label>Type</label><select data-imp="${i}" data-k="type">${["courant", "joint", "livret"].map((t) => `<option value="${t}" ${t === it.type ? "selected" : ""}>${ACCOUNT_TYPES[t].label}</option>`).join("")}</select></div>
       </div></div></div>`;
-  }).join("") + (errors.length ? section("Fichiers non lus", errors.map((e) => `<div class="row s">${esc(e)}</div>`).join("")) : "");
-  const sh = openSheet(plural(items.length, "relevé trouvé", "relevés trouvés"), body, {
+  }).join("") + (errors.length ? section("Fichiers non lus", errors.map((e) => `<div class="row s">${esc(e)}</div>`).join("")) : "")
+    + `<p class="foot" style="margin-bottom:16px">Comptes déjà vus reconnus tout seuls. Doublons ignorés. Les virements entre tes comptes ne comptent pas comme des dépenses.</p>`;
+  const sh = openSheet(plural(items.length, "relevé", "relevés"), body, {
     doneLabel: "Importer",
     done: () => {
-      let added = 0, dup = 0, repl = 0;
+      let added = 0, repl = 0; const before = S.reimb.filter((r) => r.done).length;
       for (const it of items) {
         let acc = S.accounts.find((a) => a.id === it.acc);
         if (!acc) acc = M.createAccount(S, { name: it.name || "Compte", type: it.type, bank: it.res.bank, ident: it.res.ident });
         const r = M.importTx(S, acc, it.res);
-        added += r.added; dup += r.dup; repl += r.replaced;
+        added += r.added; repl += r.replaced;
       }
       M.linkInternal(S);
-      ui.tab = "home";
-      commit(`${plural(added, "opération ajoutée", "opérations ajoutées")}${dup ? ` · ${dup} déjà là` : ""}${repl ? ` · ${repl} saisies remplacées` : ""}`);
-      const nb = S.accounts.filter((a) => !a.anchor && a.type !== "invest" && a.type !== "credit");
-      if (nb.length) setTimeout(() => balanceSheet(nb[0], "Le relevé n’indique pas le solde. Quel est le solde actuel de ce compte dans ton app bancaire ?"), 400);
+      const reimbDone = S.reimb.filter((r) => r.done).length - before;
+      ui.tab = "home"; ui.page = null;
+      commit(`${plural(added, "opération ajoutée", "opérations ajoutées")}${repl ? ` · ${repl} saisies remplacées` : ""}${reimbDone ? ` · ${plural(reimbDone, "remboursement reçu", "remboursements reçus")}` : ""}`);
+      const nb = S.accounts.filter((a) => !a.anchor && (a.type === "courant" || a.type === "joint" || a.type === "livret"));
+      if (nb.length) setTimeout(() => balanceSheet(nb[0], "Le relevé n’indique pas le solde. Quel est le solde actuel de ce compte dans ton app bancaire ?"), 450);
     },
   });
   sh.addEventListener("input", (e) => {
@@ -498,21 +708,24 @@ function txSheet(t) {
   if (!t) return;
   const kw = suggestKeyword(t.l);
   const sh = openSheet("Opération", `<div style="text-align:center;padding:4px 16px 18px">
-      <div class="big num ${amountCls(t.a)}" style="font-size:34px;font-weight:700">${signedEur(t.a)}</div>
+      <div class="kpi ${amountCls(t.a)}" style="font-size:34px">${signedEur(t.a)}</div>
       <div style="margin-top:4px">${esc(t.l)}</div><div class="foot" style="margin:2px 0 0">${relDay(t.d)} · ${esc(accName(t.acc))}${t.src === "applepay" ? " · Apple Pay" : t.src === "main" ? " · saisie à la main" : ""}</div></div>
     <div class="section"><div class="section-h"><span class="cap">Catégorie</span></div>${catGrid(t.c)}</div>
     ${t.src === "import" ? section("", `<label class="row"><div class="main"><div class="t">Toujours classer « ${esc(kw)} » ici</div><div class="s">Pour les prochaines fois et les opérations déjà là</div></div>
       <span class="switch"><input type="checkbox" name="rule" checked><i></i></span></label>`) : ""}
+    ${section("", `<div class="field"><label>Étiquettes</label><input name="tags" placeholder="#vacances #cadeau" value="${esc((t.tags || []).map((g) => "#" + g).join(" "))}" autocapitalize="off"></div>`, { foot: "Pour suivre un voyage ou un projet, toutes catégories confondues." })}
+    ${t.a < 0 ? `<div class="section"><button class="btn tinted" data-a="reimbFromTx" data-id="${t.id}">${icon("back", 20)} J’attends un remboursement</button></div>` : ""}
     <div class="section"><button class="btn danger" data-a="delTx" data-id="${t.id}">Supprimer l’opération</button></div>`, {
-    doneLabel: "OK",
     done: () => {
-      const c = document.querySelector(".sheet").dataset.cat;
+      const c = sh.dataset.cat;
+      t.tags = parseTags(sheetVal("tags", sh));
+      let n = 0;
       if (c && c !== t.c) {
         M.setCategory(S, t, c);
-        const r = document.querySelector('.sheet [name="rule"]');
-        const n = r && r.checked ? M.addRule(S, kw, c) : 0;
-        commit(n ? `Classée, et ${plural(n, "autre opération", "autres opérations")} aussi` : "Classée");
+        const r = sh.querySelector('[name="rule"]');
+        n = r && r.checked ? M.addRule(S, kw, c) : 0;
       }
+      commit(n ? `Classée, et ${plural(n, "autre opération", "autres opérations")} aussi` : "Enregistré");
     },
   });
   sh.dataset.cat = t.c;
@@ -520,25 +733,24 @@ function txSheet(t) {
 A.delTx = (d) => {
   const t = S.tx.find((x) => x.id === d.id);
   if (t.src === "import" && !confirm("Supprimer cette opération ? Elle reviendra si tu réimportes le même relevé.")) return;
-  S.tx = S.tx.filter((x) => x.id !== d.id); closeSheet(); commit("Opération supprimée");
+  S.tx = S.tx.filter((x) => x.id !== d.id); closeAll(); commit("Opération supprimée");
 };
+A.reimbFromTx = (d) => { const t = S.tx.find((x) => x.id === d.id); reimbSheet(null, { l: prettyLabel(t.l), a: -t.a, d: t.d, c: t.c }, true); };
 
-function amountField(v = "") {
-  return `<div class="section" style="margin-bottom:12px"><input class="amount-input" name="a" type="text" inputmode="decimal" placeholder="0,00 €" value="${v}" autocomplete="off"></div>`;
-}
 function expenseSheet() {
   const accs = S.accounts.filter((a) => a.type === "courant" || a.type === "joint");
   const sh = openSheet("Nouvelle dépense", amountField() + section("", `<div class="field"><label>Libellé</label><input name="l" placeholder="Ex. Boulangerie" autocapitalize="sentences"></div>
     <div class="field"><label>Date</label><input name="d" type="date" value="${todayStr()}"></div>
-    ${accs.length > 1 ? `<div class="field"><label>Compte</label><select name="acc">${accs.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></div>` : ""}`)
+    ${accs.length > 1 ? `<div class="field"><label>Compte</label><select name="acc">${accs.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></div>` : ""}
+    <div class="field"><label>Étiquettes</label><input name="tags" placeholder="facultatif" autocapitalize="off"></div>`)
     + `<div class="section"><div class="section-h"><span class="cap">Catégorie</span></div>${catGrid("", spendCats)}</div>`, {
     doneLabel: "Ajouter",
     done: () => {
-      const a = parseAmount(sheetVal("a"));
+      const a = parseAmount(sheetVal("a", sh));
       if (!a) { toast("Indique un montant"); return false; }
-      const c = document.querySelector(".sheet").dataset.cat || "";
-      const l = sheetVal("l") || M.cat(S, c || "autre").name;
-      M.addManual(S, { d: sheetVal("d") || todayStr(), l, a, c, acc: sheetVal("acc") || undefined });
+      const c = sh.dataset.cat || "";
+      const t = M.addManual(S, { d: sheetVal("d", sh) || todayStr(), l: sheetVal("l", sh) || cat(c || "autre").name, a, c, acc: sheetVal("acc", sh) || undefined });
+      if (t) t.tags = parseTags(sheetVal("tags", sh));
       commit("Dépense ajoutée");
     },
   });
@@ -549,52 +761,90 @@ function plannedSheet(p = null) {
   const sh = openSheet(p ? "Dépense prévue" : "Prévoir une dépense", amountField(p ? Math.abs(p.a).toFixed(2).replace(".", ",") : "") +
     section("", `<div class="field"><label>Libellé</label><input name="l" placeholder="Ex. Garage" value="${esc(p ? p.l : "")}"></div>
     <div class="field"><label>Date</label><input name="d" type="date" value="${p ? p.d : addDays(todayStr(), 7)}"></div>`,
-    { foot: "Elle est comptée dans « Il te restera à la paie ». Quand la vraie dépense arrive (Apple Pay ou relevé), elle la remplace." })
+    { foot: "Comptée dans « Reste jusqu’à la paie ». Quand la vraie dépense arrive (Apple Pay ou relevé), elle la remplace." })
     + `<div class="section"><div class="section-h"><span class="cap">Catégorie</span></div>${catGrid(p ? p.c : "", spendCats)}</div>`
     + (p ? `<div class="section"><button class="btn danger" data-a="delPlanned" data-id="${p.id}">Supprimer</button></div>` : ""), {
     doneLabel: p ? "OK" : "Ajouter",
     done: () => {
-      const a = parseAmount(sheetVal("a"));
+      const a = parseAmount(sheetVal("a", sh));
       if (!a) { toast("Indique un montant"); return false; }
-      const c = document.querySelector(".sheet").dataset.cat || "autre";
-      const item = { id: p ? p.id : uid(), d: sheetVal("d") || todayStr(), l: sheetVal("l") || M.cat(S, c).name, a: -Math.abs(a), c };
+      const c = sh.dataset.cat || "autre";
+      const item = { id: p ? p.id : uid(), d: sheetVal("d", sh) || todayStr(), l: sheetVal("l", sh) || cat(c).name, a: -Math.abs(a), c };
       S.planned = S.planned.filter((x) => x.id !== item.id).concat(item);
       commit(p ? "Modifiée" : "Dépense prévue ajoutée");
     },
   });
   if (p) sh.dataset.cat = p.c || "";
 }
-A.delPlanned = (d) => { S.planned = S.planned.filter((x) => x.id !== d.id); closeSheet(); commit("Supprimée"); };
+A.delPlanned = (d) => { S.planned = S.planned.filter((x) => x.id !== d.id); closeAll(); commit("Supprimée"); };
+
+function catSheet(c = null, fromGrid = false) {
+  const isNew = !c;
+  const st = { color: c ? c.color : CAT_COLORS[S.categories.length % CAT_COLORS.length], icon: c ? c.icon || "dots" : "gift" };
+  const preview = () => `<span class="ic" style="--c:${st.color};width:72px;height:72px;border-radius:22px">${icon(st.icon, 36, 2)}</span>`;
+  const sh = openSheet(isNew ? "Nouvelle catégorie" : c.name, `<div style="display:flex;justify-content:center;margin:6px 0 16px" class="catprev">${preview()}</div>
+    ${section("", `<div class="field"><label>Nom</label><input name="name" value="${esc(c ? c.name : "")}" placeholder="Ex. Cadeaux" autocapitalize="sentences"></div>
+      <div class="field"><label>Budget</label><input name="budget" inputmode="decimal" value="${c && c.budget ? c.budget : ""}" placeholder="aucun"><span class="muted">€ / mois</span></div>`)}
+    <div class="section"><div class="section-h"><span class="cap">Couleur</span></div><div class="group swatches">${CAT_COLORS.map((col) => `<button data-a="pickColor" data-k="${col}" style="--c:${col};background:${col}" class="${col === st.color ? "on" : ""}" aria-label="Couleur ${col}"></button>`).join("")}</div></div>
+    <div class="section"><div class="section-h"><span class="cap">Icône</span></div><div class="icongrid" style="--c:${st.color}">${CAT_ICONS.map((n) => `<button data-a="pickIcon" data-k="${n}" class="${n === st.icon ? "on" : ""}" aria-label="Icône ${n}">${icon(n, 21, 2)}</button>`).join("")}</div></div>
+    ${!isNew && !defaultCategories().some((d) => d.id === c.id) ? `<div class="section"><button class="btn danger" data-a="delCat" data-id="${c.id}">Supprimer la catégorie</button></div>` : ""}`, {
+    stack: fromGrid, doneLabel: isNew ? "Créer" : "OK",
+    done: () => {
+      const name = sheetVal("name", sh);
+      if (!name) { toast("Donne un nom à la catégorie"); return false; }
+      const target = c || { id: "c" + uid() };
+      Object.assign(target, { name, color: st.color, icon: st.icon, budget: Math.abs(num(sheetVal("budget", sh))) });
+      if (isNew) S.categories.splice(Math.max(0, S.categories.findIndex((x) => x.id === "versjoint")), 0, target);
+      if (fromGrid) {
+        // met à jour la grille de la feuille d'en dessous et y sélectionne la nouvelle catégorie
+        const under = [...document.querySelectorAll(".sheet")].filter((x) => x !== sh).pop();
+        const grid = under && under.querySelector(".cats");
+        if (grid) { grid.outerHTML = catGrid(target.id, grid.dataset.only ? spendCats : null); under.dataset.cat = target.id; }
+        Store.save(S); toast("Catégorie créée");
+      } else commit(isNew ? "Catégorie créée" : "Enregistré");
+    },
+  });
+  sh._st = st; sh._preview = preview;
+}
+A.pickColor = (d, el) => { const sh = el.closest(".sheet"); sh._st.color = d.k; sh.querySelectorAll(".swatches button").forEach((b) => b.classList.toggle("on", b === el)); sh.querySelector(".icongrid").style.setProperty("--c", d.k); sh.querySelector(".catprev").innerHTML = sh._preview(); };
+A.pickIcon = (d, el) => { const sh = el.closest(".sheet"); sh._st.icon = d.k; sh.querySelectorAll(".icongrid button").forEach((b) => b.classList.toggle("on", b === el)); const p = sh.querySelector(".catprev"); if (p) p.innerHTML = sh._preview(); };
+A.delCat = (d) => {
+  const n = S.tx.filter((t) => t.c === d.id).length;
+  if (!confirm(`Supprimer cette catégorie ?${n ? ` Ses ${n} opérations passeront en « Non classé ».` : ""}`)) return;
+  S.tx.forEach((t) => { if (t.c === d.id) t.c = "autre"; });
+  S.rules = S.rules.filter((r) => r.cat !== d.id);
+  S.categories = S.categories.filter((c) => c.id !== d.id); closeAll(); commit("Catégorie supprimée");
+};
 
 function catBudgetSheet(id) {
-  const c = M.cat(S, id);
+  const c = cat(id);
   const p = M.periods(S)[ui.pIdx];
   const ops = M.periodOps(S, p).filter((t) => t.c === id).sort((a, b) => (a.d < b.d ? 1 : -1));
-  openSheet(c.name, section("Budget par période", `<div class="field"><label>Montant</label><input name="b" type="text" inputmode="decimal" placeholder="aucun" value="${c.budget || ""}"><span class="muted">€</span></div>`)
+  const sh = openSheet(c.name, section("Budget par période", `<div class="field"><label>Montant</label><input name="b" type="text" inputmode="decimal" placeholder="aucun" value="${c.budget || ""}"><span class="muted">€</span></div>`)
+    + `<div class="section"><button class="btn tinted" data-a="catEdit" data-id="${id}">Icône, couleur et nom</button></div>`
     + (ops.length ? section("Opérations de la période", ops.map(txRow).join("")) : ""), {
-    done: () => { const b = parseAmount(sheetVal("b")); const cc = S.categories.find((x) => x.id === id); cc.budget = isNaN(b) ? 0 : Math.abs(b); commit(); },
+    done: () => { const cc = S.categories.find((x) => x.id === id); cc.budget = Math.abs(num(sheetVal("b", sh))); commit(); },
   });
 }
 
 function fixedSheet(key) {
   const f = M.recurring(S).find((r) => r.key === key);
   if (!f) return;
-  const ops = S.tx.filter((t) => t.src === "import" && M.cat && norm(t.l).includes(norm(f.name).split(" ")[0])).slice(-6).reverse();
   openSheet(f.name, section("", `<div class="row"><div class="main">Montant</div><div class="v">${eur(f.amount)}</div></div>
     <div class="row"><div class="main">Rythme</div><div class="v muted">${f.rhythm}</div></div>
     <div class="row"><div class="main">Prochain</div><div class="v muted">${relDay(f.next)}</div></div>`)
-    + (ops.length ? section("Derniers passages", ops.map(txRow).join("")) : "")
     + `<div class="section"><button class="btn danger" data-a="ignoreFixed" data-k="${esc(key)}">Ce n’est pas une charge fixe</button></div>`);
 }
-A.ignoreFixed = (d) => { S.fixed.ignore.push(d.k); closeSheet(); commit("Retirée des charges fixes"); };
+A.ignoreFixed = (d) => { S.fixed.ignore.push(d.k); closeAll(); commit("Retirée des charges fixes"); };
 
 function balanceSheet(acc, msg = "") {
-  openSheet("Solde de " + acc.name, amountField(acc.anchor ? String(M.balanceAt(S, acc)).replace(".", ",") : "") + section("", `<div class="field"><label>À la date du</label><input name="d" type="date" value="${todayStr()}"></div>`,
+  const cur = acc.anchor ? M.balanceAt(S, acc) : null;
+  const sh = openSheet("Solde de " + acc.name, amountField(cur != null ? String(cur).replace(".", ",") : "") + section("", `<div class="field"><label>À la date du</label><input name="d" type="date" value="${todayStr()}"></div>`,
     { foot: msg || "Le solde affiché dans ton app bancaire. L’app le met ensuite à jour avec les opérations." }), {
     done: () => {
-      const v = parseAmount(sheetVal("a"));
+      const v = parseAmount(sheetVal("a", sh));
       if (isNaN(v)) { toast("Indique un montant"); return false; }
-      acc.anchor = { date: sheetVal("d") || todayStr(), bal: v, src: "saisi", at: Date.now() };
+      acc.anchor = { date: sheetVal("d", sh) || todayStr(), bal: v, src: "saisi", at: Date.now() };
       commit("Solde enregistré");
     },
   });
@@ -603,43 +853,45 @@ function balanceSheet(acc, msg = "") {
 function accountSheet(acc = null) {
   const isNew = !acc;
   const a = acc || { name: "", type: "livret", bank: "" };
-  const types = Object.entries(ACCOUNT_TYPES).filter(([k]) => k !== "credit" || S.features.credit).filter(([k]) => k !== "invest" || S.features.invest);
+  const types = Object.entries(ACCOUNT_TYPES).filter(([k]) => (k !== "credit" || S.features.credit) && (k !== "invest" || S.features.invest));
   let body = section("", `<div class="field"><label>Nom</label><input name="name" value="${esc(a.name)}" placeholder="Ex. Livret A"></div>
     <div class="field"><label>Type</label><select name="type">${types.map(([k, t]) => `<option value="${k}" ${k === a.type ? "selected" : ""}>${t.label}</option>`).join("")}</select></div>
-    <div class="field"><label>Banque</label><input name="bank" value="${esc(a.bank || "")}" placeholder="facultatif"></div>`);
+    <div class="field"><label>Banque</label><input name="bank" value="${esc(a.bank || "")}" placeholder="facultatif"></div>
+    ${a.type === "livret" ? `<div class="field"><label>Plafond</label><input name="cap" inputmode="decimal" value="${a.cap || ""}" placeholder="ex. 22 950"><span class="muted">€</span></div>` : ""}`);
   if (!isNew && a.type === "invest") {
     const ps = S.positions.filter((p) => p.acc === a.id);
     body += section("Lignes", ps.map((p) => {
       const v = (p.qty || 0) * (p.price || 0), pv = p.pru ? v - p.qty * p.pru : null;
       return `<button class="row" data-a="position" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${p.qty} × ${p.price ? eur(p.price) : "cours ?"}${p.symbol ? " · " + esc(p.symbol) : ""}</div></div>
-        <div class="v">${eur0(v)}${pv != null ? `<div class="s ${pv >= 0 ? "pos" : "bad"}">${signedEur(pv, 0)}</div>` : ""}</div>${I.chev}</button>`;
+        <div class="v">${eur0(v)}${pv != null ? `<div class="s ${pv >= 0 ? "pos" : "bad"}">${signedEur(pv, 0)}</div>` : ""}</div>${chev}</button>`;
     }).join("") + `<button class="row" data-a="position" data-acc="${a.id}"><div class="main" style="color:var(--accent)">Ajouter une action ou un fonds</div></button>`);
   } else if (!isNew && a.type === "credit") {
     const L = a.loan || {};
-    body += section("Le prêt", `<div class="field"><label>Montant emprunté</label><input name="lamount" inputmode="decimal" value="${L.amount || ""}" placeholder="200 000"></div>
+    body += section("Le prêt", `<div class="field"><label>Emprunté</label><input name="lamount" inputmode="decimal" value="${L.amount || ""}" placeholder="200 000"><span class="muted">€</span></div>
       <div class="field"><label>Taux</label><input name="lrate" inputmode="decimal" value="${L.rate ?? ""}" placeholder="3,5"><span class="muted">%</span></div>
       <div class="field"><label>Durée</label><input name="lmonths" inputmode="numeric" value="${L.months ? L.months / 12 : ""}" placeholder="25"><span class="muted">ans</span></div>
       <div class="field"><label>1re échéance</label><input name="lstart" type="date" value="${L.start || ""}"></div>`,
-    { foot: (() => { const ls = M.loanStatus(L); return ls ? `Mensualité ${eur(ls.payment)} · ${ls.paid} payées, ${ls.left} restantes · capital restant dû ${eur0(ls.crd)}.` : "Le capital restant dû se calcule tout seul chaque mois."; })() });
+    { foot: (() => { const ls = M.loanStatus(L); return ls ? `Mensualité ${eur(ls.payment)} · ${ls.paid} payées, ${ls.left} restantes · capital restant dû ${eur0(ls.crd)}.` : "Le capital restant dû se calcule tout seul chaque mois. Ajoute aussi la maison (type « Livret / épargne » ou « Investissements ») avec sa valeur estimée."; })() });
   } else if (!isNew) {
     const b = M.balanceAt(S, a);
     body += section("", `<button class="row" data-a="setBalance" data-id="${a.id}"><div class="main"><div class="t">Solde</div><div class="s">${a.anchor ? "indiqué au " + fmtDate(a.anchor.date) + " (" + (a.anchor.src || "") + ")" : "inconnu"}</div></div>
-      <div class="v">${b == null ? "à indiquer" : eur(b)}</div>${I.chev}</button>`);
+      <div class="v">${b == null ? "à indiquer" : eur(b)}</div>${chev}</button>`);
   }
   if (!isNew) body += `<div class="section"><button class="btn danger" data-a="delAccount" data-id="${a.id}">Supprimer ce compte</button></div>`;
-  openSheet(isNew ? "Nouveau compte" : a.name, body, {
+  const sh = openSheet(isNew ? "Nouveau compte" : a.name, body, {
     doneLabel: isNew ? "Ajouter" : "OK",
     done: () => {
-      const name = sheetVal("name");
+      const name = sheetVal("name", sh);
       if (!name) { toast("Donne un nom au compte"); return false; }
-      const target = acc || M.createAccount(S, { name, type: sheetVal("type") });
-      target.name = name; target.type = sheetVal("type"); target.bank = sheetVal("bank");
-      if (target.type === "credit" && sheetVal("lamount") !== undefined && document.querySelector('.sheet [name="lamount"]')) {
-        target.loan = { amount: parseAmount(sheetVal("lamount")) || 0, rate: parseAmount(sheetVal("lrate")) || 0, months: Math.round((parseAmount(sheetVal("lmonths")) || 0) * 12), start: sheetVal("lstart") };
+      const target = acc || M.createAccount(S, { name, type: sheetVal("type", sh) });
+      target.name = name; target.type = sheetVal("type", sh); target.bank = sheetVal("bank", sh);
+      const cap = parseAmount(sheetVal("cap", sh)); if (!isNaN(cap)) target.cap = cap;
+      if (target.type === "credit" && sh.querySelector('[name="lamount"]')) {
+        target.loan = { amount: num(sheetVal("lamount", sh)), rate: num(sheetVal("lrate", sh)), months: Math.round(num(sheetVal("lmonths", sh)) * 12), start: sheetVal("lstart", sh) };
       }
       commit(isNew ? "Compte ajouté" : "Enregistré");
-      if (isNew && ["credit", "invest"].includes(target.type)) setTimeout(() => accountSheet(target), 400);
-      else if (isNew) setTimeout(() => balanceSheet(target), 400);
+      if (isNew && ["credit", "invest"].includes(target.type)) setTimeout(() => accountSheet(target), 450);
+      else if (isNew) setTimeout(() => balanceSheet(target), 450);
     },
   });
 }
@@ -648,30 +900,30 @@ A.delAccount = (d) => {
   const n = S.tx.filter((t) => t.acc === a.id).length;
   if (!confirm(`Supprimer « ${a.name} »${n ? ` et ses ${n} opérations` : ""} ?`)) return;
   S.accounts = S.accounts.filter((x) => x.id !== a.id); S.tx = S.tx.filter((t) => t.acc !== a.id); S.positions = S.positions.filter((p) => p.acc !== a.id);
-  closeSheet(); commit("Compte supprimé");
+  closeAll(); commit("Compte supprimé");
 };
 
 A.position = (d) => {
   const p = d.id ? S.positions.find((x) => x.id === d.id) : { id: uid(), acc: d.acc, name: "", symbol: "", qty: "", pru: "", price: "" };
   const isNew = !d.id;
   const sh = openSheet(isNew ? "Nouvelle ligne" : p.name, section("", `<div class="field"><label>Nom</label><input name="pname" value="${esc(p.name)}" placeholder="Ex. Air Liquide" autocomplete="off"></div>
-      <div id="symres"></div>
+      <div class="symres"></div>
       <div class="field"><label>Symbole</label><input name="symbol" value="${esc(p.symbol || "")}" placeholder="trouvé tout seul" autocapitalize="characters"></div>
       <div class="field"><label>Quantité</label><input name="qty" inputmode="decimal" value="${p.qty}"></div>
       <div class="field"><label>Prix de revient</label><input name="pru" inputmode="decimal" value="${p.pru}" placeholder="facultatif"><span class="muted">€</span></div>
       <div class="field"><label>Cours actuel</label><input name="price" inputmode="decimal" value="${p.price}" placeholder="mis à jour tout seul"><span class="muted">€</span></div>`,
-    { foot: "Écris le nom de l’action : l’app propose le bon symbole et va chercher le cours (clé Twelve Data dans Réglages). Sans clé, tu peux saisir le cours toi-même." })
+    { foot: "Écris le nom de l’action : l’app propose le bon symbole et va chercher le cours (clé Twelve Data dans Réglages). Sans clé, saisis le cours toi-même." })
     + (isNew ? "" : `<div class="section"><button class="btn danger" data-a="delPosition" data-id="${p.id}">Supprimer la ligne</button></div>`), {
-    doneLabel: isNew ? "Ajouter" : "OK",
+    stack: true, doneLabel: isNew ? "Ajouter" : "OK",
     done: async () => {
-      p.name = sheetVal("pname"); p.symbol = sheetVal("symbol").toUpperCase(); p.qty = parseAmount(sheetVal("qty")) || 0;
-      p.pru = parseAmount(sheetVal("pru")) || ""; p.mic = sh.dataset.mic || p.mic || "";
-      const pr = parseAmount(sheetVal("price"));
+      p.name = sheetVal("pname", sh); p.symbol = sheetVal("symbol", sh).toUpperCase(); p.qty = num(sheetVal("qty", sh));
+      p.pru = parseAmount(sheetVal("pru", sh)) || ""; p.mic = sh.dataset.mic || p.mic || "";
+      const pr = parseAmount(sheetVal("price", sh));
       if (!isNaN(pr)) { p.price = pr; p.priceDate = todayStr(); }
       if (!p.name) { toast("Donne un nom"); return false; }
       if (p.symbol && S.priceApi.key) { try { p.price = await fetchPrice(p, S.priceApi.key); p.priceDate = todayStr(); } catch (e) { toast(e.message); } }
       if (isNew) S.positions.push(p);
-      closeSheet(); commit("Enregistré");
+      closeAll(); commit("Enregistré");
       setTimeout(() => accountSheet(S.accounts.find((a) => a.id === p.acc)), 350);
       return false;
     },
@@ -684,7 +936,7 @@ A.position = (d) => {
     tm = setTimeout(async () => {
       try {
         const res = (await searchSymbol(q, S.priceApi.key)).slice(0, 6);
-        sh.querySelector("#symres").innerHTML = res.map((r, i) => `<button class="row" data-a="pickSym" data-i="${i}"><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${esc(r.symbol)} · ${esc(r.exchange)} · ${esc(r.currency)}</div></div></button>`).join("");
+        sh.querySelector(".symres").innerHTML = res.map((r, i) => `<button class="row" data-a="pickSym" data-i="${i}"><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${esc(r.symbol)} · ${esc(r.exchange)} · ${esc(r.currency)}</div></div></button>`).join("");
         sh._sym = res;
       } catch {}
     }, 400);
@@ -693,36 +945,121 @@ A.position = (d) => {
 A.pickSym = (d, el) => {
   const sh = el.closest(".sheet"), r = sh._sym[+d.i];
   sh.querySelector('[name="symbol"]').value = r.symbol; sh.querySelector('[name="pname"]').value = r.name; sh.dataset.mic = r.mic || "";
-  sh.querySelector("#symres").innerHTML = "";
+  sh.querySelector(".symres").innerHTML = "";
 };
-A.delPosition = (d) => { const p = S.positions.find((x) => x.id === d.id); S.positions = S.positions.filter((x) => x.id !== d.id); closeSheet(); commit("Ligne supprimée"); setTimeout(() => accountSheet(S.accounts.find((a) => a.id === p.acc)), 350); };
+A.delPosition = (d) => { const p = S.positions.find((x) => x.id === d.id); S.positions = S.positions.filter((x) => x.id !== d.id); closeAll(); commit("Ligne supprimée"); setTimeout(() => accountSheet(S.accounts.find((a) => a.id === p.acc)), 350); };
 
-function catsSheet() {
-  openSheet("Catégories", section("", S.categories.map((c) => `<div class="field">${catIc(c)}<input data-cat="${c.id}" data-k="name" value="${esc(c.name)}" style="text-align:left">
-    <input data-cat="${c.id}" data-k="budget" inputmode="decimal" value="${c.budget || ""}" placeholder="budget" style="max-width:90px"><span class="muted">€</span></div>`).join(""),
-  { foot: "Le budget est par période de paie. Laisse vide pour ne pas en fixer." })
-    + section("", `<div class="field"><input name="newcat" placeholder="Nouvelle catégorie" style="text-align:left"></div>`), {
+function goalSheet(g = null) {
+  const isNew = !g;
+  const st = { color: g ? g.color : INDIGO, icon: g ? g.icon : "plane" };
+  const sh = openSheet(isNew ? "Nouvel objectif" : g.name, section("", `<div class="field"><label>Nom</label><input name="name" value="${esc(g ? g.name : "")}" placeholder="Ex. Vacances en Italie"></div>
+    <div class="field"><label>Objectif</label><input name="target" inputmode="decimal" value="${g ? g.target : ""}" placeholder="1 500"><span class="muted">€</span></div>
+    <div class="field"><label>Déjà de côté</label><input name="saved" inputmode="decimal" value="${g ? g.saved : ""}" placeholder="0"><span class="muted">€</span></div>
+    <div class="field"><label>Pour le</label><input name="date" type="date" value="${g ? g.date || "" : ""}"></div>`, { foot: "Mets à jour « Déjà de côté » quand tu ajoutes de l’argent : l’app recalcule combien mettre chaque mois." })
+    + `<div class="section"><div class="section-h"><span class="cap">Icône</span></div><div class="icongrid" style="--c:${st.color}">${["plane", "car", "house", "gift", "shield", "baby", "heart", "book", "phone", "game", "paw", "coins"].map((n) => `<button data-a="pickIcon" data-k="${n}" class="${n === st.icon ? "on" : ""}" aria-label="Icône ${n}">${icon(n, 21, 2)}</button>`).join("")}</div></div>`
+    + (isNew ? "" : `<div class="section"><button class="btn danger" data-a="delGoal" data-id="${g.id}">Supprimer l’objectif</button></div>`), {
+    doneLabel: isNew ? "Créer" : "OK",
     done: () => {
-      document.querySelectorAll(".sheet [data-cat]").forEach((e) => {
-        const c = S.categories.find((x) => x.id === e.dataset.cat);
-        if (e.dataset.k === "name" && e.value.trim()) c.name = e.value.trim();
-        if (e.dataset.k === "budget") { const b = parseAmount(e.value); c.budget = isNaN(b) ? 0 : Math.abs(b); }
-      });
-      const n = sheetVal("newcat");
-      if (n) S.categories.splice(S.categories.length - 3, 0, { id: "c" + uid(), name: n, color: ["#34A853", "#5E6AD2", "#E0567F", "#1E9BB5", "#F08A24", "#8E5CD9"][S.categories.length % 6], budget: 0 });
-      commit("Enregistré");
+      const name = sheetVal("name", sh), target = num(sheetVal("target", sh));
+      if (!name || !target) { toast("Donne un nom et un montant"); return false; }
+      const x = g || { id: uid() };
+      Object.assign(x, { name, target: Math.abs(target), saved: Math.abs(num(sheetVal("saved", sh))), date: sheetVal("date", sh), color: st.color, icon: st.icon });
+      if (isNew) S.goals.push(x);
+      commit(isNew ? "Objectif créé" : "Enregistré");
+    },
+  });
+  sh._st = st;
+}
+A.delGoal = (d) => { S.goals = S.goals.filter((g) => g.id !== d.id); closeAll(); commit("Objectif supprimé"); };
+
+function primeSheet(p = null) {
+  const sh = openSheet(p ? "Prime de " + monthLabel(p.month).toLowerCase() : "Prime du mois", amountField(p ? String(p.brut).replace(".", ",") : "") + section("", `<div class="field"><label>Mois</label><input name="m" type="month" value="${p ? p.month : todayStr().slice(0, 7)}"></div>
+    <div class="row"><div class="main">Net estimé</div><div class="v pos pnet">${p ? eur(p.net) : "—"}</div></div>`,
+  { foot: `Montant brut (hors taxes), comme sur la fiche de paie. Net = brut − ${S.primeRates.cotis} % de cotisations − ${S.primeRates.pas} % d’impôt à la source (à régler dans Réglages).` })
+    + (p ? `<div class="section"><button class="btn danger" data-a="delPrime" data-id="${p.id}">Supprimer</button></div>` : ""), {
+    doneLabel: p ? "OK" : "Ajouter",
+    done: () => {
+      const brut = Math.abs(num(sheetVal("a", sh)));
+      if (!brut) { toast("Indique le montant brut"); return false; }
+      const month = sheetVal("m", sh) || todayStr().slice(0, 7);
+      const x = p || S.primes.find((y) => y.month === month) || { id: uid() };
+      Object.assign(x, { month, brut, net: M.primeNet(S, brut) });
+      if (!S.primes.includes(x)) S.primes.push(x);
+      commit("Prime enregistrée · " + eur(x.net) + " net");
+    },
+  });
+  sh.querySelector('[name="a"]').addEventListener("input", (e) => { const b = Math.abs(num(e.target.value)); sh.querySelector(".pnet").textContent = b ? eur(M.primeNet(S, b)) : "—"; });
+}
+A.delPrime = (d) => { S.primes = S.primes.filter((p) => p.id !== d.id); closeAll(); commit("Prime supprimée"); };
+
+function reimbSheet(r = null, pre = null, stack = false) {
+  const v = r || pre || {};
+  const sh = openSheet(r ? "Remboursement attendu" : "J’attends un remboursement", amountField(v.a ? String(v.a).replace(".", ",") : "") + section("", `<div class="field"><label>Pour</label><input name="l" value="${esc(v.l || "")}" placeholder="Ex. Dentiste"></div>
+    <div class="field"><label>De la part de</label><input name="from" value="${esc(v.from || "")}" placeholder="Mutuelle, employeur, Léa…"></div>
+    <div class="field"><label>Depuis le</label><input name="d" type="date" value="${v.d || todayStr()}"></div>`, { foot: "Quand un virement de ce montant arrive sur un relevé, l’app le coche toute seule." })
+    + (r ? `<div class="section"><button class="btn tinted" data-a="reimbDone" data-id="${r.id}">C’est reçu</button></div><div class="section"><button class="btn danger" data-a="delReimb" data-id="${r.id}">Supprimer</button></div>` : ""), {
+    stack, doneLabel: r ? "OK" : "Ajouter",
+    done: () => {
+      const a = Math.abs(num(sheetVal("a", sh)));
+      if (!a) { toast("Indique un montant"); return false; }
+      const x = r || { id: uid(), done: false };
+      Object.assign(x, { a, l: sheetVal("l", sh) || "Remboursement", from: sheetVal("from", sh), d: sheetVal("d", sh) || todayStr(), c: v.c || "" });
+      if (!r) S.reimb.push(x);
+      if (stack) { Store.save(S); toast("Remboursement attendu ajouté"); return true; }
+      closeAll(); commit(r ? "Enregistré" : "Remboursement attendu ajouté"); return false;
     },
   });
 }
+A.reimbDone = (d) => { const r = S.reimb.find((x) => x.id === d.id); r.done = true; r.doneDate = todayStr(); closeAll(); commit("Coché comme reçu"); };
+A.delReimb = (d) => { S.reimb = S.reimb.filter((x) => x.id !== d.id); closeAll(); commit("Supprimé"); };
+
+function simSheet() {
+  const f = S.accounts.length ? M.forecast(S) : null;
+  const sh = openSheet("Simulateur", `<div class="seg" style="margin-top:4px"><button data-a="simTab" data-k="save" class="on">Épargner</button><button data-a="simTab" data-k="buy">Acheter</button></div>
+    <div data-sim="save">${section("", `<div class="field"><label>Je mets</label><input name="sm" inputmode="decimal" value="200"><span class="muted">€ / mois</span></div>
+      <div class="field"><label>J’ai déjà</label><input name="ss" inputmode="decimal" value="0"><span class="muted">€</span></div>
+      <div class="field"><label>Je vise</label><input name="st" inputmode="decimal" value="3000"><span class="muted">€</span></div>
+      <div class="field"><label>Taux</label><input name="sr" inputmode="decimal" value="2,4"><span class="muted">% / an</span></div>`)}
+      <div class="sum simout" style="text-align:center"></div></div>
+    <div data-sim="buy" class="hidden">${section("", `<div class="field"><label>Achat de</label><input name="ba" inputmode="decimal" value="150"><span class="muted">€</span></div>`)}
+      <div class="sum buyout" style="text-align:center"></div></div>`);
+  const calc = () => {
+    const m = num(sheetVal("sm", sh)), s0 = num(sheetVal("ss", sh)), t = num(sheetVal("st", sh)), r = num(sheetVal("sr", sh));
+    const n = M.monthsToReach(s0, m, t, r);
+    const when = n != null ? monthLabel(shiftMonth(todayStr().slice(0, 7), n)).toLowerCase() : null;
+    sh.querySelector(".simout").innerHTML = n == null ? `<div class="per">Augmente le montant mensuel pour y arriver.</div>`
+      : `<div class="lbl">Objectif atteint en</div><div class="big">${plural(n, "mois", "mois")}</div><div class="per">soit en <b>${when}</b> · dans 1 an : <b class="num">${eur0(M.valueAfter(s0, m, 12, r))}</b></div>`;
+    const a = num(sheetVal("ba", sh));
+    sh.querySelector(".buyout").innerHTML = f ? `<div class="lbl">Il te resterait à la paie</div><div class="big ${f.left - a < 0 ? "bad" : ""}">${eur0(f.left - a)}</div><div class="per">soit <b class="num">${eur0(Math.max(0, (f.left - a) / f.daysLeft))} par jour</b> au lieu de ${eur0(Math.max(0, f.perDay))}</div>` : `<div class="per">Importe d’abord tes relevés.</div>`;
+  };
+  sh.addEventListener("input", calc); calc();
+}
+A.simTab = (d, el) => { const sh = el.closest(".sheet"); sh.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b === el)); sh.querySelectorAll("[data-sim]").forEach((x) => x.classList.toggle("hidden", x.dataset.sim !== d.k)); };
+
+function bilanSheet(pid) {
+  const p = M.periods(S).find((x) => x.id === pid);
+  if (!p) return;
+  const b = M.bilan(S, p);
+  const goals = S.goals.slice(0, 3).map((g) => { const st = M.goalStatus(g); return `<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:15px;margin-bottom:6px"><span>${esc(g.name)}</span><span class="num muted">${Math.round(st.pct * 100)} %</span></div>${bar(st.pct, g.color || INDIGO)}</div>`; }).join("");
+  openSheet("Bilan de " + p.title.toLowerCase(), `<div class="sum" style="text-align:center;margin-top:6px"><div class="lbl">Tu as ${b.saved >= 0 ? "mis de côté" : "dépensé plus que tes rentrées de"}</div>
+      <div class="big ${b.saved >= 0 ? "pos" : "bad"}">${eur0(Math.abs(b.saved))}</div><div class="per">du ${longDate(p.start)} au ${longDate(p.end)}</div></div>
+    <div class="stat3"><div><b>${eur0(b.t.inc)}</b><span>rentrées</span></div><div><b>${eur0(b.t.out)}</b><span>dépenses</span></div><div><b style="color:${b.vsAvg == null ? "inherit" : b.vsAvg <= 0 ? GREEN : RED}">${b.vsAvg == null ? "—" : (b.vsAvg > 0 ? "+" : "−") + Math.abs(b.vsAvg) + " %"}</b><span>vs ta moyenne</span></div></div>
+    ${b.top || b.biggest ? section("", `${b.top ? `<div class="row ind">${ic(cat(b.top.c))}<div class="main"><div class="t">${esc(cat(b.top.c).name)}</div><div class="s">Ta plus grosse catégorie</div></div><div class="v">${eur0(b.top.v)}</div></div>` : ""}
+      ${b.biggest ? `<div class="row ind">${ic(cat(b.biggest.c))}<div class="main"><div class="t">${esc(prettyLabel(b.biggest.l))}</div><div class="s">Ta plus grosse dépense · ${longDate(b.biggest.d)}</div></div><div class="v">${eur0(-b.biggest.a)}</div></div>` : ""}`) : ""}
+    ${goals ? hcard(INDIGO, "target", "Tes objectifs", "", goals) : ""}
+    <div class="section"><button class="btn" data-a="bilanOk" data-k="${p.id}">Commencer le nouveau mois</button></div>`);
+}
+A.bilanOk = (d) => { if (d.k > (S.bilanSeen || "")) S.bilanSeen = d.k; closeAll(); commit(); };
+
 function rulesSheet() {
-  openSheet("Règles", section("", `<div class="field"><input name="kw" placeholder="Mot du libellé, ex. PICARD" style="text-align:left" autocapitalize="characters"></div>`,
+  const sh = openSheet("Règles", section("", `<div class="field"><input name="kw" placeholder="Mot du libellé, ex. PICARD" style="text-align:left" autocapitalize="characters"></div>`,
     { foot: "Choisis la catégorie puis touche Ajouter. Une règle s’applique à toutes les opérations dont le libellé contient ce mot." })
     + `<div class="section">${catGrid("")}</div>`
-    + section("Règles (les premières gagnent)", S.rules.slice(0, 400).map((r, i) => `<div class="row"><div class="main"><div class="t">${esc(r.kw)}</div><div class="s">${esc(M.cat(S, r.cat).name)}</div></div>
-      <button class="iconbtn" style="color:var(--red)" data-a="delRule" data-i="${i}" aria-label="Supprimer">−</button></div>`).join("")), {
+    + section("Règles (les premières gagnent)", S.rules.slice(0, 400).map((r, i) => `<div class="row ind">${ic(cat(r.cat), "sm")}<div class="main"><div class="t">${esc(r.kw)}</div><div class="s">${esc(cat(r.cat).name)}</div></div>
+      <button class="iconbtn" style="color:var(--red)" data-a="delRule" data-i="${i}" aria-label="Supprimer la règle ${esc(r.kw)}">${icon("x", 16, 2.6)}</button></div>`).join("")), {
     doneLabel: "Ajouter",
     done: () => {
-      const c = document.querySelector(".sheet").dataset.cat, kw = sheetVal("kw");
+      const c = sh.dataset.cat, kw = sheetVal("kw", sh);
       if (!kw || !c) { toast("Écris un mot et choisis une catégorie"); return false; }
       const n = M.addRule(S, kw, c); commit(`Règle ajoutée${n ? ` · ${plural(n, "opération reclassée", "opérations reclassées")}` : ""}`);
     },
@@ -733,20 +1070,19 @@ A.delRule = (d) => { S.rules.splice(+d.i, 1); Store.save(S); rulesSheet(); };
 function applePayHelpSheet() {
   const cats = S.categories.filter(spendCats).map((c) => c.name).join(", ");
   openSheet("Raccourci Apple Pay", `<div class="section"><div class="group" style="padding:14px 16px">
-    <p style="margin-top:0"><b>Ce qu’il fait :</b> à chaque paiement Apple Pay, il note le montant et le commerçant. Commerçant déjà connu → rangé tout seul. Nouveau → un petit menu te demande la catégorie, une seule fois.</p>
+    <p style="margin-top:0"><b>Ce qu’il fait :</b> à chaque paiement Apple Pay, il note le montant et le commerçant. Commerçant connu → rangé tout seul. Nouveau → un petit menu te demande la catégorie, une seule fois.</p>
     <p><b>1. Créer le raccourci</b> (app Raccourcis → + ) nommé <code>Paiement Apple Pay</code> :</p>
     <ol class="steps">
-      <li><b>Obtenir le fichier</b> <code>Raccourcis/commercants.json</code> (désactiver « Afficher le sélecteur », ne pas échouer s’il manque).</li>
-      <li><b>Obtenir la valeur</b> de la clé « Commerçant de l’entrée du raccourci » dans ce fichier.</li>
-      <li><b>Si</b> la valeur n’a aucune valeur → <b>Choisir dans le menu</b> avec : ${esc(cats)}. Puis <b>Définir la valeur</b> du dictionnaire et <b>Enregistrer le fichier</b> (remplacer) <code>commercants.json</code>.</li>
-      <li><b>Formater la date</b> actuelle : personnalisé <code>yyyy-MM-dd HH:mm</code>.</li>
-      <li><b>Texte</b> : <code>Date;Montant;Commerçant;Catégorie</code> (avec les variables).</li>
-      <li><b>Ajouter au fichier texte</b> <code>Raccourcis/paiements-apple-pay.txt</code>, nouvelle ligne.</li>
+      <li><b>Obtenir le fichier</b> <code>Raccourcis/commercants.json</code> (sans sélecteur, ne pas échouer s’il manque).</li>
+      <li><b>Obtenir la valeur</b> de la clé « Commerçant » dans ce fichier.</li>
+      <li><b>Si</b> aucune valeur → <b>Choisir dans le menu</b> : ${esc(cats)}. Puis <b>Définir la valeur</b> et <b>Enregistrer le fichier</b> (remplacer).</li>
+      <li><b>Formater la date</b> : <code>yyyy-MM-dd HH:mm</code>.</li>
+      <li><b>Texte</b> : <code>Date;Montant;Commerçant;Catégorie</code>.</li>
+      <li><b>Ajouter au fichier texte</b> <code>Raccourcis/paiements-apple-pay.txt</code>.</li>
     </ol>
-    <p><b>2. L’automatisation</b> : Raccourcis → Automatisation → + → <b>Transaction</b> → choisis ta carte → « Exécuter immédiatement » → raccourci <code>Paiement Apple Pay</code>.</p>
-    <p><b>3. Dans l’app</b> : Accueil → « Récupérer mes paiements Apple Pay » → iCloud Drive → Raccourcis → <code>paiements-apple-pay.txt</code>. Déjà récupérés = ignorés.</p>
-    <p style="margin-bottom:0"><b>Widget</b> : sur l’écran d’accueil, ajoute le widget Raccourcis et mets-y « Ouvrir ${APP_NAME} ».</p>
-    </div></div><p class="foot">Je te ferai un guide pas à pas avec captures quand on l’installera ensemble.</p>`);
+    <p><b>2. L’automatisation</b> : Automatisation → + → <b>Transaction</b> → ta carte → « Exécuter immédiatement » → <code>Paiement Apple Pay</code>.</p>
+    <p style="margin-bottom:0"><b>3. Dans l’app</b> : Résumé → « Récupérer mes paiements Apple Pay » → iCloud Drive → Raccourcis → <code>paiements-apple-pay.txt</code>.</p>
+    </div></div>`);
 }
 
 // ------------------------------------------------------------------ événements
@@ -756,6 +1092,10 @@ document.addEventListener("click", (e) => {
   const fn = A[el.dataset.a];
   if (fn) { e.preventDefault(); fn(el.dataset, el); }
 });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeSheet();
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches('[role="button"][data-a]')) { e.preventDefault(); e.target.click(); }
+});
 document.addEventListener("input", (e) => {
   const k = e.target.dataset.in;
   if (!k) return;
@@ -763,22 +1103,30 @@ document.addEventListener("input", (e) => {
   if (k === "q") { ui.q = v; ui.opsLimit = 150; const pos = e.target.selectionStart; rerender(); const i = document.querySelector('[data-in="q"]'); i.focus(); i.setSelectionRange(pos, pos); return; }
   if (k === "payDay") S.pay.day = Math.min(31, Math.max(1, +v || 1));
   if (k === "payKw") S.pay.kw = v;
-  if (k === "jointBudget") S.joint.budget = parseAmount(v) || 0;
+  if (k === "reminderDay") S.reminderDay = Math.min(28, Math.max(1, +v || 1));
+  if (k === "jointBudget") S.joint.budget = num(v);
   if (k === "priceKey") S.priceApi.key = v.trim();
+  if (k === "primeCotis") S.primeRates.cotis = num(v);
+  if (k === "primePas") S.primeRates.pas = num(v);
   Store.save(S);
 });
 document.addEventListener("change", (e) => {
   if (e.target.dataset.in === "payModeSel") { S.pay.mode = e.target.value; Store.save(S); rerender(); }
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
 
 // ------------------------------------------------------------------ démarrage
+/** Données d'une version précédente : icônes des catégories, nouvelles catégories, nouveaux réglages. */
+function migrate(s) {
+  const defs = defaultCategories();
+  for (const c of s.categories) { const d = defs.find((x) => x.id === c.id); if (!c.icon) c.icon = d ? d.icon : "dots"; if (d && c.id === "revenus" && c.name === "Revenus") c.name = d.name; }
+  for (const d of defs) if (!s.categories.some((c) => c.id === d.id)) s.categories.splice(Math.max(0, s.categories.length - 1), 0, d);
+  if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
+  return s;
+}
 (async () => {
-  S = await Store.load();
-  if (S.profile && !S.features.patrimoine && !S.features.joint) S.features = { ...PROFILES[S.profile].features };
+  S = migrate(await Store.load());
   render();
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
 
-// accès pour les tests
 window.__app = { get state() { return S; }, render, A };

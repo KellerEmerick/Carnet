@@ -136,3 +136,48 @@ test("dépense saisie après le solde, le même jour, est déduite", () => {
   M.addManual(s, { d: "2026-12-10", l: "Pharmacie", a: 12.5 });
   assert.equal(M.balanceAt(s, a, "2026-12-10"), 837.5);
 });
+
+test("stats : moyennes, commerçants, année", async () => {
+  const { s } = await setup();
+  s.pay = { mode: "fixe", day: 28 };
+  const tr = M.trends(s, "2026-12-08");
+  assert.ok(tr.past.length >= 4);
+  assert.ok(tr.avgOut > 800 && tr.avgOut < 1600, "moyenne " + tr.avgOut);
+  assert.ok(tr.merchants[0].total > 0);
+  assert.ok(tr.cats.some((c) => c.c === "logement" && Math.round(c.avg) === 780));
+  assert.equal(tr.wd.length, 7);
+});
+
+test("primes : net calculé et moyennes", () => {
+  const s = emptyState();
+  s.primeRates = { cotis: 22, pas: 10 };
+  assert.equal(M.primeNet(s, 1000), 702);
+  s.primes = [{ id: "a", month: "2026-11", brut: 1000, net: 702 }, { id: "b", month: "2026-10", brut: 500, net: 351 }];
+  const st = M.primeStats(s, "2026-12-08");
+  assert.equal(st.avg6, 526.5);
+  assert.equal(st.yearNet, 1053);
+});
+
+test("remboursement attendu retrouvé à l'import", () => {
+  const s = emptyState();
+  const a = M.createAccount(s, { name: "CE" });
+  s.reimb.push({ id: "r", l: "Mutuelle dentiste", a: 85, d: "2026-11-20", done: false });
+  M.importTx(s, a, { tx: [{ d: "2026-12-02", l: "VIR MUTUELLE XYZ", a: 85 }] });
+  assert.equal(s.reimb[0].done, true);
+});
+
+test("objectif et simulateur", () => {
+  const g = M.goalStatus({ target: 1500, saved: 300, date: "2027-06-01" }, "2026-12-08");
+  assert.equal(g.months, 6); assert.equal(g.perMonth, 200);
+  assert.equal(M.monthsToReach(0, 200, 1000), 5);
+  assert.equal(M.valueAfter(0, 100, 12, 0), 1200);
+});
+
+test("abonnements et alerte de prix", () => {
+  const s = emptyState();
+  const a = M.createAccount(s, { name: "CE" });
+  const tx = ["2026-08-12", "2026-09-12", "2026-10-12", "2026-11-12"].map((d, i) => ({ d, l: "PRLV SEPA NETFLIX.COM", a: i < 3 ? -13.49 : -15.99 }));
+  M.importTx(s, a, { tx });
+  const al = M.subAlerts(s, "2026-12-01");
+  assert.ok(al.some((x) => x.kind === "prix" && x.to === 15.99), JSON.stringify(al));
+});

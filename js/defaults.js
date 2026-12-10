@@ -10,12 +10,14 @@ export const DD_KW = ["DEBIT DIFFERE", "CARTE DIFFERE", "DIFFERE CARTE", "CB DIF
 export const SAVE_REAL = ["epargne", "placements"];
 
 const CATS = [
-  ["courses", "Courses", "#34A853"], ["logement", "Logement", "#5E6AD2"], ["energie", "Énergie et eau", "#E0A100"],
-  ["transport", "Transport", "#1E9BB5"], ["abonnements", "Abonnements", "#8E5CD9"], ["sante", "Santé", "#3D8BEA"],
-  ["sport", "Sport", "#F08A24"], ["sorties", "Restos et sorties", "#E0567F"], ["shopping", "Shopping", "#A0724F"],
-  ["assurances", "Assurances", "#6F9A35"], ["impots", "Impôts", "#7B8A90"], ["retraits", "Retraits", "#A8925A"],
-  ["credit", "Crédit immo", "#4A5E8C"], ["versjoint", "Versement compte joint", "#2FA39A"], ["epargne", "Épargne", "#2F7DB0"], ["dd", "Total carte différée", "#9A8F80"],
-  ["interne", "Virements entre mes comptes", "#9AA1A6"], ["revenus", "Revenus", "#1F8A5B"], ["autre", "Non classé", "#8E8E93"],
+  ["courses", "Courses", "#2DB24F", "cart"], ["sorties", "Restos et sorties", "#F2386B", "fork"], ["transport", "Transport", "#1A9BD8", "car"],
+  ["shopping", "Shopping", "#F08C00", "bag"], ["sante", "Santé", "#E8423A", "heart"], ["sport", "Sport", "#00A89D", "dumbbell"],
+  ["logement", "Logement", "#5856D6", "house"], ["abonnements", "Abonnements", "#A84FE0", "play"], ["energie", "Énergie et eau", "#D99A00", "bolt"],
+  ["assurances", "Assurances", "#5E7387", "shield"], ["impots", "Impôts", "#7C7C84", "doc"], ["retraits", "Retraits", "#B07A45", "cash"],
+  ["versjoint", "Versement compte joint", "#00A89D", "swap"], ["credit", "Crédit immo", "#34407A", "key"],
+  ["epargne", "Épargne", "#0A7AFF", "coins"], ["dd", "Total carte différée", "#9A8F80", "card"],
+  ["interne", "Entre mes comptes", "#8E8E93", "swap"], ["revenus", "Salaire", "#1F9D45", "in"], ["aides", "Autres revenus (CAF…)", "#2FA39A", "gift"],
+  ["autre", "Non classé", "#A2A2A8", "dots"],
 ];
 
 const R = {
@@ -39,16 +41,17 @@ const R = {
   versjoint: ["COMPTE JOINT", "CPTE JOINT", "CJ COURSES"],
   credit: ["ECHEANCE PRET", "ECH PRET", "REMBOURSEMENT PRET", "PRET IMMO"],
   epargne: ["LIVRET A", "LDDS", "EPARGNE"],
-  revenus: ["SALAIRE", "PAIE", "CAF", "FRANCE TRAVAIL", "POLE EMPLOI"],
+  revenus: ["SALAIRE", "PAIE"],
+  aides: ["CAF", "C.A.F", "ALLOCATION", "ALLOCATIONS FAMILIALES", "PRIME ACTIVITE", "FRANCE TRAVAIL", "POLE EMPLOI", "APL", "MSA"],
 };
 
 export function defaultCategories() {
-  return CATS.map(([id, name, color]) => ({ id, name, color, budget: 0 }));
+  return CATS.map(([id, name, color, icon]) => ({ id, name, color, icon, budget: 0 }));
 }
 
 export function defaultRules() {
   const order = ["sorties", "courses", "logement", "energie", "transport", "abonnements", "sante", "shopping",
-    "assurances", "impots", "retraits", "versjoint", "credit", "epargne", "revenus"];
+    "assurances", "impots", "retraits", "versjoint", "credit", "epargne", "aides", "revenus"];
   const rules = [];
   for (const k of SPORT_KW) rules.push({ kw: k, cat: "sport" });
   for (const k of SAV_KW) rules.push({ kw: k, cat: "epargne" });
@@ -60,8 +63,8 @@ export function defaultRules() {
 
 /** Profils : chacun son téléphone, ses données et ses fonctions. */
 export const PROFILES = {
-  emerick: { name: "Émerick", features: { patrimoine: true, credit: true, invest: true, joint: true } },
-  anais: { name: "Anaïs", features: { patrimoine: false, credit: false, invest: false, joint: true } },
+  emerick: { name: "Émerick", features: { patrimoine: true, credit: true, invest: true, joint: true, primes: true } },
+  anais: { name: "Anaïs", features: { patrimoine: false, credit: false, invest: false, joint: true, primes: false } },
 };
 
 export const ACCOUNT_TYPES = {
@@ -89,6 +92,15 @@ export function emptyState() {
     patrimoine: {},              // {accId: {"2026-11": solde}}
     applePaySeen: [],            // identifiants des paiements déjà récupérés
     priceApi: { key: "" },
+    primes: [],                  // {id, month: "2026-11", brut, net}
+    primeRates: { cotis: 22, pas: 0 }, // % de cotisations et de prélèvement à la source
+    goals: [],                   // objectifs : {id, name, target, saved, date, color, icon}
+    reimb: [],                   // remboursements attendus : {id, l, a, d, from, txId?, doneTx?, done}
+    reminderDay: 5,              // rappel d'import (jour du mois)
+    privacy: false,              // mode discret
+    bilanSeen: "",               // dernière période dont le bilan a été vu
+    subsAck: {},                 // alertes d'abonnements déjà vues
+    history: {},
     updated: 0,
   };
 }
