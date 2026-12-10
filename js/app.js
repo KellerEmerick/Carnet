@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.38";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.39";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -517,7 +517,7 @@ function pagePrimes() {
   h += `<div class="sum"><div class="lbl">Prime nette moyenne · 6 mois</div><div class="big">${eur0(st.avg6)}</div><div class="per num">${eur0(st.avgBrut6)} brut en moyenne · sur 12 mois ${eur0(st.avg12)} net</div></div>`;
   h += `<div class="stat3"><div><b>${eur0(st.yearNet)}</b><span>net en ${todayStr().slice(0, 4)}</span></div><div><b>${eur0(st.yearBrut)}</b><span>brut en ${todayStr().slice(0, 4)}</span></div><div><b>${st.list.length}</b><span>mois saisis</span></div></div>`;
   if (st.list.length > 1) h += `<div class="hc" style="--c:${GREEN}">${bars([...st.list].slice(0, 12).reverse().map((p, i, a) => ({ l: MONTHS_S[+p.month.slice(5, 7) - 1], v: p.net, on: i === a.length - 1, w: 16 })), GREEN, 80)}</div>`;
-  h += st.list.length ? section("Mois par mois", st.list.map((p) => `<button class="row" data-a="prime" data-id="${p.id}"><div class="main"><div class="t">${monthLabel(p.month)}</div><div class="s num">${eur(p.brut)} brut</div></div><div class="v pos">${eur(p.net)}</div>${chev}</button>`).join(""),
+  h += st.list.length ? section("Mois par mois", st.list.map((p) => `<button class="row" data-a="prime" data-id="${p.id}"><div class="main"><div class="t">${monthLabel(p.month)}</div><div class="s num">${eur(p.brut)} brut${p.paid ? ` · reçue en ${monthLabel(p.paid).split(" ")[0].toLowerCase()}` : ""}</div></div><div class="v pos">${eur(p.net)}</div>${chev}</button>`).join(""),
     { foot: "Les primes sont déjà comprises dans ta paie : elles ne sont pas comptées une deuxième fois dans le budget." })
     : `<div class="section"><button class="btn" data-a="prime">Ajouter la prime du mois</button></div>`;
   return h;
@@ -1578,10 +1578,10 @@ function screenSMois() {
       <div class="legend">${seg.map(([v, c, l]) => `<span><b style="color:${c}">●</b> ${l} ${eur0(v)}</span>`).join("")}</div></div>`;
   }
   const needP = S.features.primes && !r.primeSet, needC = !r.cafSet;
-  if (isCur && (needP || needC)) h += banner(GREEN, "plus", `Ajoute ${needP && needC ? "ta prime et ta CAF" : needP ? "ta prime" : "ta CAF"} de ${monthLabel(m).split(" ")[0].toLowerCase()}`, needC && !needP ? "Prime d’activité : le montant est gardé 3 mois" : "Mets 0 s’il n’y en a pas ce mois-ci", `data-a="sVal" data-k="${needP ? "prime" : "caf"}"`);
+  if (isCur && (needP || needC)) h += banner(GREEN, "plus", needP ? `Ajoute ta prime de ${monthLabel(shiftMonth(m, -1)).split(" ")[0].toLowerCase()}${needC ? " et ta CAF" : ""}` : `Ajoute ta CAF de ${monthLabel(m).split(" ")[0].toLowerCase()}`, needC && !needP ? "Prime d’activité : le montant est gardé 3 mois" : "Mets 0 s’il n’y en a pas ce mois-ci", `data-a="sVal" data-k="${needP ? "prime" : "caf"}"`);
   const row = (k, t, s, v, opt = "") => `<button class="row" data-a="sVal" data-k="${k}" ${opt}><div class="main"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div><div class="v ${v == null ? "warn" : ""}">${v == null ? "à indiquer" : eur(v)}</div>${chev}</button>`;
   h += section("Rentrées", row("salary", "Salaire", r.salaryOverride ? "changé ce mois-ci" : "fixe", r.salary)
-    + (S.features.primes ? row("prime", "Primes", r.primeSet && (M.simpleState(S).months[m] || {}).primeBrut ? `${eur(M.simpleState(S).months[m].primeBrut)} brut · net calculé` : "montant brut", r.primeSet ? r.prime : null) : "")
+    + (S.features.primes ? row("prime", `Prime de ${monthLabel(shiftMonth(m, -1)).split(" ")[0].toLowerCase()}`, r.primeSet && (M.simpleState(S).months[m] || {}).primeBrut ? `${eur(M.simpleState(S).months[m].primeBrut)} brut · net calculé` : "montant brut", r.primeSet ? r.prime : null) : "")
     + row("caf", "CAF", r.cafSet ? (r.cafFrom === m ? "gardée 3 mois" : `reprise de ${monthLabel(r.cafFrom).split(" ")[0].toLowerCase()}`) : "prime d’activité, tous les 3 mois", r.cafSet ? r.caf : null)
     + r.incMonthly.map((x) => `<button class="row" data-a="sInc" data-id="${x.id}"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">tous les mois</div></div><div class="v pos">${eur(x.amount)}</div>${chev}</button>`).join("")
     + M.simpleState(S).incomes.filter((x) => ((M.simpleState(S).months[m] || {}).incOff || []).includes(x.id)).map((x) => `<button class="row" data-a="sIncOn" data-id="${x.id}" style="opacity:.55"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">pas ce mois-ci · toucher pour la remettre</div></div><div class="v">${eur(x.amount)}</div></button>`).join("")
@@ -1618,7 +1618,7 @@ A.sVal = (d) => {
 function primeBrutSheet() {
   const m = ui.sMonth || curMonth(), o = sm(m), r = S.primeRates;
   const brut0 = o.primeBrut != null ? o.primeBrut : "";
-  const sh = openSheet("Primes · " + monthLabel(m).split(" ")[0].toLowerCase(), `<p class="foot" style="text-align:center;margin:0 20px 4px">Montant brut, comme sur la fiche de paie</p>` + amountField(brut0 === "" ? "" : String(brut0).replace(".", ","))
+  const sh = openSheet("Prime de " + monthLabel(shiftMonth(m, -1)).split(" ")[0].toLowerCase(), `<p class="foot" style="text-align:center;margin:0 20px 4px">Reçue en ${monthLabel(m).split(" ")[0].toLowerCase()} · montant brut de la fiche de paie</p>` + amountField(brut0 === "" ? "" : String(brut0).replace(".", ","))
     + section("", `<div class="row"><div class="main"><div class="t">Net</div></div><div class="v pos net">—</div></div>
       <div class="field"><label>Cotisations</label><input name="cotis" inputmode="decimal" value="${String(r.cotis).replace(".", ",")}"><span class="muted">%</span></div>
       <div class="field"><label>Impôt à la source</label><input name="pas" inputmode="decimal" value="${String(r.pas).replace(".", ",")}"><span class="muted">%</span></div>`,
@@ -1628,8 +1628,10 @@ function primeBrutSheet() {
       S.primeRates = { cotis: num(sheetVal("cotis", sh)), pas: num(sheetVal("pas", sh)) };
       const net = M.primeNet(S, brut);
       o.primeBrut = brut; o.prime = net;
-      S.primes = (S.primes || []).filter((p) => p.month !== m);
-      if (brut) S.primes.push({ id: uid(), month: m, brut, net });
+      // payée le mois d'après : la prime reçue en décembre est celle de novembre
+      const pm = shiftMonth(m, -1);
+      S.primes = (S.primes || []).filter((p) => p.month !== pm);
+      if (brut) S.primes.push({ id: uid(), month: pm, brut, net, paid: m });
       S.primes.sort((a, b) => (a.month < b.month ? 1 : -1));
       commit(brut ? `Prime nette : ${eur(net)}` : "Enregistré");
     },
@@ -1829,6 +1831,12 @@ function migrate(s) {
     for (const t of s.tx || []) if (!t.m && M.categorize(st, t.l, t.a) === "exceptionnel") t.c = "exceptionnel";
     for (const t of s.tx || []) if (!t.m && t.c === "exceptionnel" && t.a > -100) t.c = M.categorize(s, t.l, t.a);
     s.mig031 = 1;
+  }
+  if (!s.mig038) {
+    // 0.39 : prime reçue en décembre = prime de novembre
+    const mo = (s.simple && s.simple.months) || {};
+    for (const p of s.primes || []) if (!p.paid && mo[p.month] && mo[p.month].primeBrut === p.brut) { p.paid = p.month; p.month = shiftMonth(p.month, -1); }
+    s.mig038 = 1;
   }
   if (!s.mode) s.mode = "simple"; // 0.34 : l'app passe en mode simple (le mode complet reste dans Réglages)
   if (s.profile) s.features = { ...PROFILES[s.profile].features, ...s.features, primes: PROFILES[s.profile].features.primes };
