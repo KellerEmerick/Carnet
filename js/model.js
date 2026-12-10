@@ -479,12 +479,25 @@ export function payCountdown(state, today = todayStr()) {
   return { key, got: got || 0, set: got != null, spent: t.out, saved: Math.max(0, t.sav), left: r2((got || 0) - t.out - t.exc - Math.max(0, t.sav)), period: p };
 }
 
+/** Un prêt saisi à la main : mensualité (calculée ou donnée) et restant dû de chaque échéance. */
+export function loanPart({ name = "", amount, rate = 0, months, start = "", payFixed = 0 }) {
+  amount = Number(amount) || 0; months = Number(months) || 0; rate = Number(rate) || 0;
+  const i = rate / 100 / 12;
+  const pay = payFixed || (months ? (i ? (amount * i) / (1 - Math.pow(1 + i, -months)) : amount / months) : 0);
+  const crd = []; let c = amount;
+  for (let k = 0; k < months; k++) { c = Math.max(0, c * (1 + i) - pay); crd.push(r2(k === months - 1 && !payFixed ? 0 : c)); }
+  const p = { name, amount, rate, months, start, payment: r2(pay), calc: crd, total: r2(pay * months) };
+  if (payFixed) p.payFixed = payFixed;
+  return p;
+}
+
 /** Prêt en plusieurs parties (ex. prêt principal + prêt à taux réduit), lues dans les tableaux d'amortissement de la banque. */
 function partsStatus(parts, today) {
   const st = parts.filter((p) => p.amount && p.start).map((p) => {
-    const months = p.months || (p.crd || []).length;
+    const months = p.months || (p.crd || p.calc || []).length;
     const n = Math.max(0, Math.min(months, (+today.slice(0, 4) - +p.start.slice(0, 4)) * 12 + (+today.slice(5, 7) - +p.start.slice(5, 7)) + (+today.slice(8, 10) >= +p.start.slice(8, 10) ? 1 : 0)));
-    const crd = n ? Number((p.crd || [])[n - 1] ?? 0) : p.amount;
+    const tab = p.crd || p.calc || [];
+    const crd = n ? Number(tab[n - 1] ?? 0) : p.amount;
     const pay = Number(p.payment) || 0;
     return { name: p.name, rate: p.rate, payment: pay, paid: n, left: months - n, crd: r2(crd), end: shiftMonth(p.start.slice(0, 7), months - 1),
       total: r2(p.total || pay * months), amount: p.amount };

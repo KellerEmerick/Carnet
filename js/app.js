@@ -13,7 +13,7 @@ import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
 const APP_NAME = "Carnet";
-export const VERSION = "0.59";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.60";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0A7AFF", GREEN = "#1F9D45", ORANGE = "#F08C00", RED = "#E5322D", INDIGO = "#5856D6";
 let S = null;
@@ -1136,19 +1136,19 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
     const L = a.loan || {};
     const ls0 = M.loanStatus(L);
     if (ls0) body += loanCard(a, false);
-    if (L.parts && L.parts.length) {
-      body += section("Mes prêts", L.parts.map((p, i) => `<div class="row"><div class="main"><div class="t">${esc(p.name || "Prêt " + (i + 1))}</div><div class="s">${eur0(p.amount)} à ${String(p.rate).replace(".", ",")} % · ${eur(p.payment)}/mois · ${Math.round(p.months / 12)} ans</div></div></div>
-        <div class="field"><label>1re échéance</label><input name="pstart${i}" type="date" value="${p.start || ""}"></div>`).join(""),
-      { foot: "Lu dans tes tableaux d’amortissement : le restant dû suit exactement celui de la banque. Vérifie juste la date de la 1re échéance (la 1re mensualité complète)." });
-      if (!isNew) body += `<div class="section"><button class="btn tinted" data-a="loanPdf" data-id="${a.id}">${icon("down", 20)} Remplacer par d’autres tableaux</button></div>`;
-    } else {
-    if (!isNew) body += `<div class="section"><button class="btn tinted" data-a="loanPdf" data-id="${a.id}">${icon("down", 20)} Importer le tableau d’amortissement (PDF)</button><p class="foot" style="text-align:center">Le plus simple : l’app lit tout dedans. Un PDF par prêt.</p></div>`;
-    body += section("Le prêt", `<div class="field"><label>Emprunté</label><input name="lamount" inputmode="decimal" value="${L.amount || ""}" placeholder="200 000"><span class="muted">€</span></div>
-      <div class="field"><label>Taux</label><input name="lrate" inputmode="decimal" value="${L.rate ?? ""}" placeholder="3,5"><span class="muted">%</span></div>
-      <div class="field"><label>Durée</label><input name="lmonths" inputmode="numeric" value="${L.months ? L.months / 12 : ""}" placeholder="25"><span class="muted">ans</span></div>
-      <div class="field"><label>1re échéance</label><input name="lstart" type="date" value="${L.start || ""}"></div>`,
-    { foot: "Ou regarde ton offre de prêt : il suffit de ces 4 chiffres, le reste se calcule tout seul chaque mois." });
-    }
+    // un ou plusieurs prêts (ex. prêt principal + prêt à taux réduit) : additionnés
+    const parts = L.parts && L.parts.length ? L.parts : [{ name: "", amount: L.amount, rate: L.rate, months: L.months, start: L.start }];
+    body += parts.map((p, i) => section(parts.length > 1 ? `Prêt ${i + 1}` : "Le prêt", `${parts.length > 1 ? `<div class="field"><label>Nom</label><input name="pname${i}" value="${esc(p.name || "")}" placeholder="Ex. Prêt à taux zéro"></div>` : ""}
+      <div class="field"><label>Emprunté</label><input name="pamount${i}" inputmode="decimal" value="${p.amount || ""}" placeholder="200 000"><span class="muted">€</span></div>
+      <div class="field"><label>Taux</label><input name="prate${i}" inputmode="decimal" value="${p.rate ?? ""}" placeholder="3,5"><span class="muted">%</span></div>
+      <div class="field"><label>Durée</label><input name="pyears${i}" inputmode="decimal" value="${p.months ? Math.round((p.months / 12) * 100) / 100 : ""}" placeholder="25"><span class="muted">ans</span></div>
+      <div class="field"><label>1re échéance</label><input name="pstart${i}" type="date" value="${p.start || ""}"></div>
+      ${p.crd ? "" : `<div class="field"><label>Mensualité</label><input name="ppay${i}" inputmode="decimal" value="${p.payFixed || ""}" placeholder="calculée"><span class="muted">€</span></div>`}
+      ${parts.length > 1 ? `<button class="row" data-a="loanDelPart" data-id="${a.id}" data-k="${i}"><div class="main" style="color:var(--red, #FF3B30)">Retirer ce prêt</div></button>` : ""}`,
+      { foot: p.crd ? "Lu dans le tableau d’amortissement : le restant dû suit exactement celui de la banque." : "" })).join("");
+    if (!isNew) body += `<div class="section"><button class="btn tinted" data-a="loanAddPart" data-id="${a.id}">${icon("plus", 20)} Ajouter un autre prêt</button>
+      <button class="btn tinted" style="margin-top:10px" data-a="loanPdf" data-id="${a.id}">${icon("down", 20)} Importer les tableaux d’amortissement (PDF)</button>
+      <p class="foot" style="text-align:center">Plusieurs prêts pour la même maison ? Mets-les chacun à part : l’app additionne les mensualités et le restant dû.</p></div>`;
   } else if (!isNew) {
     const b = M.balanceAt(S, a);
     body += section("", `<button class="row" data-a="setBalance" data-id="${a.id}"><div class="main"><div class="t">Solde</div><div class="s">${a.anchor ? "indiqué au " + fmtDate(a.anchor.date) + (a.anchor.src ? " (" + a.anchor.src + ")" : "") : a.auto ? "depuis le " + fmtDate(a.auto.from) : "inconnu"}${a.auto ? ` · +${eur0(a.auto.amount)} le ${a.auto.day} de chaque mois` : ""}</div></div>
@@ -1175,12 +1175,7 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
       const ip = sh.querySelector('[name="inpat"]'); if (ip) target.hidden = !ip.checked;
       const lk = sh.querySelector('[name="locked"]'); if (lk) target.locked = lk.checked;
       if (sh.querySelector('[name="overdraft"]')) { const od = parseAmount(sheetVal("overdraft", sh)); target.overdraft = isNaN(od) ? 0 : Math.abs(od); }
-      if (target.type === "credit" && target.loan && target.loan.parts) {
-        target.loan.parts.forEach((p, i) => { const v = sheetVal("pstart" + i, sh); if (v) p.start = v; });
-        syncLoanCharge(target);
-      } else if (target.type === "credit" && sh.querySelector('[name="lamount"]')) {
-        target.loan = { amount: num(sheetVal("lamount", sh)), rate: num(sheetVal("lrate", sh)), months: Math.round(num(sheetVal("lmonths", sh)) * 12), start: sheetVal("lstart", sh) };
-      }
+      if (target.type === "credit" && sh.querySelector('[name="pamount0"]')) { readLoanForm(target, sh); syncLoanCharge(target); }
       commit(isNew ? "Compte ajouté" : "Enregistré");
       if (isNew && target.type === "invest") setTimeout(() => accountSheet(target), 450);
       else if (isNew && target.type === "credit") { /* tout est déjà rempli */ }
@@ -1205,6 +1200,36 @@ function applyLoanTables(loans, acc = null) {
   syncLoanCharge(acc);
   return acc;
 }
+/** Lit la fiche du prêt (un bloc par prêt) : un seul prêt simple, ou plusieurs prêts additionnés. */
+function readLoanForm(acc, sh) {
+  const old = (acc.loan && acc.loan.parts) || [];
+  const parts = [];
+  for (let i = 0; sh.querySelector(`[name="pamount${i}"]`); i++) {
+    const amount = num(sheetVal("pamount" + i, sh)), rate = num(sheetVal("prate" + i, sh)), months = Math.round(num(sheetVal("pyears" + i, sh)) * 12);
+    const start = sheetVal("pstart" + i, sh), name = sh.querySelector(`[name="pname${i}"]`) ? sheetVal("pname" + i, sh) : "";
+    const payFixed = sh.querySelector(`[name="ppay${i}"]`) ? num(sheetVal("ppay" + i, sh)) || 0 : 0;
+    const o = old[i] || {};
+    if (!amount) continue;
+    // tableau de la banque gardé tant que le prêt n'a pas changé ; sinon restant dû calculé
+    if (o.crd && o.amount === amount && o.rate === rate && o.months === months) parts.push({ ...o, name: name || o.name, start });
+    else parts.push(M.loanPart({ name: name || `Prêt ${i + 1}`, amount, rate, months, start, payFixed }));
+  }
+  if (parts.length === 1 && !parts[0].crd && !parts[0].payFixed && !(old[0] && old[0].crd)) { const p = parts[0]; acc.loan = { amount: p.amount, rate: p.rate, months: p.months, start: p.start }; }
+  else acc.loan = { parts };
+}
+A.loanAddPart = (d) => {
+  const acc = S.accounts.find((a) => a.id === d.id), sh = topSheet();
+  if (sh && sh.querySelector('[name="pamount0"]')) readLoanForm(acc, sh);
+  const L = acc.loan || {};
+  const parts = L.parts ? L.parts : L.amount ? [M.loanPart({ name: "Prêt 1", ...L })] : [];
+  acc.loan = { parts: [...parts, { name: "", amount: 0, rate: 0, months: 0, start: "" }] };
+  closeAll(); Store.save(S); setTimeout(() => accountSheet(acc), 380);
+};
+A.loanDelPart = (d) => {
+  const acc = S.accounts.find((a) => a.id === d.id);
+  if (acc.loan && acc.loan.parts) acc.loan.parts.splice(+d.k, 1);
+  syncLoanCharge(acc); closeAll(); commit("Prêt retiré"); setTimeout(() => accountSheet(acc), 380);
+};
 /** La charge fixe « Prêt immo » suit la mensualité du prêt (et remplace les lignes « échéance prêt » trouvées dans les relevés). */
 function syncLoanCharge(acc) {
   const ls = acc.loan && M.loanStatus(acc.loan);

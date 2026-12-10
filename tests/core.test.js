@@ -373,3 +373,14 @@ test("prêt en deux parties lu dans les tableaux d'amortissement", () => {
   assert.equal(ls.parts.length, 2);
   assert.equal(M.loanStatus(loan, "2026-10-01").crd, 112000);
 });
+
+test("plusieurs prêts saisis à la main : additionnés", () => {
+  const a = M.loanPart({ name: "A", amount: 100000, rate: 3, months: 240, start: "2026-10-05" });
+  const b = M.loanPart({ name: "B", amount: 12000, rate: 0, months: 240, start: "2026-10-05" });
+  assert.equal(b.payment, 50);
+  const ls = M.loanStatus({ parts: [a, b] }, "2026-12-10");
+  assert.equal(ls.payment, Math.round((a.payment + 50) * 100) / 100);
+  assert.equal(ls.paid, 3);
+  assert.ok(Math.abs(ls.crd - (a.calc[2] + b.calc[2])) < 0.01);
+  assert.equal(M.loanStatus({ parts: [a, b] }, "2046-12-10").crd, 0);
+});
