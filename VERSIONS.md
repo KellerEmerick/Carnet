@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.85 | 11 déc. 2026 | Compte joint partagé : dépenses, entrées, budget et solde identiques sur les deux téléphones (via la copie en ligne chiffrée). |
 | 0.84 | 10 déc. 2026 | Design harmonisé (maquette B) : un seul style de titres de section, échelle de texte Apple, même arrondi pour toutes les cartes. |
 | 0.83 | 10 déc. 2026 | Audit design : bouton principal plus lisible, sélecteur de période en segments, cadenas dessiné, zones à toucher agrandies, textes allégés. |
 | 0.82 | 10 déc. 2026 | Gros montants plus gras (Il te reste, totaux, saisie). |

@@ -14,12 +14,19 @@ const b64 = (buf) => { let s = ""; const a = new Uint8Array(buf); for (let i = 0
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const utf8b64 = (s) => b64(new TextEncoder().encode(s));
 
-async function key(pass, salt) {
+const keys = new Map();
+function key(pass, salt) {
+  const k = pass + "|" + b64(salt);
+  if (!keys.has(k)) keys.set(k, deriveKey(pass, salt));
+  return keys.get(k);
+}
+async function deriveKey(pass, salt) {
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
+let sessionSalt = null; // un sel par ouverture de l'app : la clé n'est calculée qu'une fois
 export async function encrypt(obj, pass) {
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const salt = sessionSalt || (sessionSalt = crypto.getRandomValues(new Uint8Array(16))), iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(pass, salt), new TextEncoder().encode(JSON.stringify(obj)));
   return JSON.stringify({ app: "carnet", v: 1, at: new Date().toISOString(), salt: b64(salt), iv: b64(iv), data: b64(data) });
 }
@@ -36,7 +43,7 @@ async function gh(path, opts = {}, token) {
   const r = await fetch(API + path, { ...opts, cache: "no-store", headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", ...(opts.headers || {}) } });
   if (r.status === 404) return null;
   if (r.status === 401 || r.status === 403) throw new Error("Jeton GitHub refusé (expiré ou sans accès au dépôt carnet-donnees).");
-  if (!r.ok) throw new Error("GitHub ne répond pas (" + r.status + ").");
+  if (!r.ok) { const e = new Error("GitHub ne répond pas (" + r.status + ")."); e.status = r.status; throw e; }
   return r.json();
 }
 
@@ -57,6 +64,27 @@ export async function pull(name, token, pass) {
   if (!f) throw new Error("Aucune copie en ligne pour l’instant.");
   const txt = new TextDecoder().decode(unb64(f.content.replace(/\s/g, "")));
   return decrypt(txt, pass);
+}
+
+/**
+ * Fichier partagé entre les deux téléphones (joint.json) : lit la version en ligne, fusionne, réécrit si besoin.
+ * fuse(enLigne | null) renvoie la version à écrire, ou null s'il n'y a rien à changer en ligne.
+ * Si l'autre téléphone a écrit entre-temps, on relit et on refusionne.
+ */
+export async function syncShared(name, fuse) {
+  const c = config(); if (!c || !c.token || !c.pass) return false;
+  const file = name + ".json";
+  for (let i = 0; i < 4; i++) {
+    const f = await gh(file, {}, c.token);
+    const remote = f ? await decrypt(new TextDecoder().decode(unb64(f.content.replace(/\s/g, ""))), c.pass) : null;
+    const out = fuse(remote);
+    if (!out) return true;
+    const body = { message: "joint " + new Date().toISOString().slice(0, 16), content: utf8b64(await encrypt(out, c.pass)) };
+    if (f && f.sha) body.sha = f.sha;
+    try { await gh(file, { method: "PUT", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }, c.token); return true; }
+    catch (e) { if (e.status !== 409 && e.status !== 422) throw e; }
+  }
+  throw new Error("Le joint n’a pas pu être mis à jour, réessaie.");
 }
 
 // envoi groupé : au plus une fois toutes les 20 s, et tout de suite quand l'app passe en arrière-plan

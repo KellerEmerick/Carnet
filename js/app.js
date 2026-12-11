@@ -9,6 +9,7 @@ import { analyse, diagnose, mergeParts } from "./importer.js";
 import * as M from "./model.js";
 import * as Store from "./store.js";
 import * as Cloud from "./cloud.js";
+import * as JS from "./jointsync.js";
 import { parseApplePay, searchSymbol, fetchQuote, fxToEur } from "./extras.js";
 import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
@@ -22,7 +23,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.84";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.85";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -352,7 +353,7 @@ function screenJoint() {
     <button class="btn tinted" style="flex:1" data-a="jointAdd" data-k="in">${icon("plus", 18, 2.6)} Entrée</button></div>`;
   if (!j.accs.length) {
     return h + `<div class="empty"><span class="ic" style="--c:#33A46E">${icon("cart")}</span><h3>Pas encore de compte joint</h3><p>Ajoute vos dépenses et vos versements à la main, ou importe le relevé du compte joint (type « Compte joint »).</p></div>
-      ${addBtns}<div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer un relevé</button></div>`;
+      ${addBtns}<div class="section"><button class="btn" data-a="import">${icon("down", 20)} Importer un relevé</button></div>${jointFoot()}`;
   }
   h += `<div class="stepper"><button class="iconbtn" data-a="jMonth" data-k="-1" aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button><div class="ttl">${monthLabel(month)}</div>
     <button class="iconbtn" data-a="jMonth" data-k="1" aria-label="Mois suivant" ${month >= todayStr().slice(0, 7) ? "disabled style='opacity:.3'" : ""}>${icon("chev", 18, 2.6)}</button></div>`;
@@ -364,8 +365,16 @@ function screenJoint() {
   h += outs.length ? section("Courses du mois", outs.map(jointRow).join("")) : `<div class="empty"><p>Aucune dépense ce mois-ci.</p></div>`;
   const ins = j.tx.filter((t) => t.a > 0);
   h += hcard("#33A46E", "in", "Versements du mois", eur0(j.inn), ins.length ? ins.map((t) => { const who = t.who ? PROFILES[t.who].name : firstName(t.l); return `<div class="mini" ${t.src === "main" ? `data-a="jointEdit" data-id="${t.id}" role="button" tabindex="0"` : ""}><span class="ic sm round" style="--c:${/ANAIS/.test(norm(who)) ? "#CB637A" : BLUE}">${esc((who[0] || "?").toUpperCase())}</span><span class="n">${esc(who)} <span>· ${shortDay(t.d)}</span></span><span class="a pos">${signedEur(t.a)}</span></div>`; }).join("") : `<div class="s">Aucun versement ce mois-ci.</div>`);
-  h += `<p class="foot" style="margin-bottom:24px">Bientôt : quand l’un de vous importe le relevé du joint, l’app de l’autre se mettra à jour toute seule.</p>`;
+  h += jointFoot();
   return h;
+}
+
+/** Partage du joint : état de la synchro avec l'autre téléphone. */
+function jointFoot() {
+  const other = Object.entries(PROFILES).find(([k]) => k !== S.profile)[1].name;
+  if (!Cloud.enabled()) return `<p class="foot" style="margin-bottom:24px">Pour avoir le même joint sur vos deux téléphones, active la copie en ligne (Réglages) avec le même jeton et le même mot de passe chez toi et chez ${esc(other)}.</p>`;
+  const st = jsync.err ? `<span class="bad">${esc(jsync.err)}</span>` : jsync.at ? `Partagé avec ${esc(other)} · à jour ${relTime(jsync.at)}` : `Partagé avec ${esc(other)}`;
+  return `<p class="foot lk" style="margin-bottom:24px">${icon("links", 13, 2.4)}${st}</p>`;
 }
 
 /** Ligne du joint : qui a payé (si saisi à la main). */
@@ -2067,7 +2076,7 @@ A.cloudSetup = () => {
       Cloud.setConfig({ token, pass });
       toast("Copie en cours…"); await Cloud.sendNow(); const c = Cloud.config();
       if (c && c.err) { toast(c.err); } else toast("Copie en ligne faite");
-      render();
+      render(); syncJoint();
     },
   });
 };
@@ -2095,7 +2104,32 @@ A.cloudRestore = () => {
   sh.addEventListener("click", (e) => { const b = e.target.closest("[data-who]"); if (!b) return; sh.querySelectorAll("[data-who]").forEach((x) => x.classList.toggle("on", x === b)); });
 };
 Cloud.watch(() => S && S.profile, cloudPayload);
-Store.setOnSaved(() => Cloud.schedule());
+Store.setOnSaved(() => { Cloud.schedule(); clearTimeout(jsync.timer); jsync.timer = setTimeout(syncJoint, 3000); });
+
+// ---- compte joint partagé : le même sur les deux téléphones (fichier commun joint.json, chiffré)
+const jsync = { at: 0, err: "", busy: false, timer: null };
+const jointPart = () => { const acc = JS.jointAccount(S); return JSON.stringify([S.jsync || null, S.joint, acc, acc ? S.tx.filter((t) => t.acc === acc.id) : []]); };
+async function syncJoint() {
+  if (!S || !S.profile || !S.features.joint || !Cloud.enabled() || jsync.busy) return;
+  if (topSheet()) { clearTimeout(jsync.timer); jsync.timer = setTimeout(syncJoint, 5000); return; } // une fenêtre est ouverte : on attend
+  jsync.busy = true;
+  const before = jointPart();
+  let shown = false;
+  try {
+    await Cloud.syncShared("joint", (remote) => {
+      if (topSheet()) return null;
+      const doc = JS.merge(JS.prepare(S), remote);
+      if (JS.apply(S, doc)) shown = true;
+      return JS.same(doc, remote) ? null : doc;
+    });
+    jsync.at = Date.now(); jsync.err = "";
+  } catch (e) { jsync.err = e.message || "Pas de réseau"; }
+  finally { jsync.busy = false; }
+  if (jointPart() !== before) Store.save(S);
+  if (ui.tab === "joint" && !ui.page && !topSheet() && (shown || ui.jStatus !== jsync.err)) { ui.jStatus = jsync.err; rerender(); }
+}
+setInterval(() => { if (document.visibilityState === "visible") syncJoint(); }, 30000);
+addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(syncJoint, 500); });
 
 // ------------------------------------------------------------------ erreurs inattendues
 function showError(err) {
@@ -2286,6 +2320,7 @@ async function autoQuotes() {
 (async () => {
   S = migrate(await Store.load());
   render();
+  setTimeout(syncJoint, 1200);
   setTimeout(autoQuotes, 1500);
   addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(autoQuotes, 800); });
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
