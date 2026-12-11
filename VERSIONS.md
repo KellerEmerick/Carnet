@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.87 | 11 déc. 2026 | Cours plus frais : dernier prix échangé, mis à jour à chaque ouverture (au plus toutes les 15 min), heure et bourse affichées. |
 | 0.86 | 11 déc. 2026 | Cours de bourse : bouton « Mettre à jour les cours », erreur claire sous chaque ligne, nouvel essai à la prochaine ouverture si ça échoue, change via la BCE. |
 | 0.85 | 11 déc. 2026 | Compte joint partagé : dépenses, entrées, budget et solde identiques sur les deux téléphones (via la copie en ligne chiffrée). |
 | 0.84 | 10 déc. 2026 | Design harmonisé (maquette B) : un seul style de titres de section, échelle de texte Apple, même arrondi pour toutes les cartes. |

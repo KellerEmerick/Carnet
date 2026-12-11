@@ -51,10 +51,20 @@ export async function searchSymbol(q, key) {
 export async function fetchQuote(pos, key) {
   if (!key) throw new Error("Ajoute ta clé Twelve Data dans Réglages pour mettre les cours à jour.");
   const q = "symbol=" + encodeURIComponent(pos.symbol) + (pos.mic ? "&mic_code=" + encodeURIComponent(pos.mic) : "") + "&apikey=" + encodeURIComponent(key);
+  // devise et bourse déjà connues : le dernier prix échangé suffit (le plus frais, 1 seule demande)
+  if (pos.curOk && pos.cur) return { price: await fetchPrice(pos, key), currency: pos.cur.toUpperCase(), exchange: pos.exch || "" };
   let j;
   try { j = await (await fetch(API + "/quote?" + q)).json(); } catch (e) { throw new Error(quoteError(e.message)); }
+  if (j.status === "error" || j.code) throw new Error(quoteError(j.message));
+  if (j.currency) {
+    // /quote donne la devise et la bourse ; le prix « en direct » vient de /price
+    let price = NaN;
+    try { price = await fetchPrice(pos, key); } catch {}
+    if (!isFinite(price)) price = parseFloat(j.close);
+    if (isFinite(price)) return { price, currency: j.currency.toUpperCase(), exchange: j.exchange || "", curOk: true };
+  }
   const p = parseFloat(j.close);
-  if (isFinite(p)) return { price: p, currency: (j.currency || pos.cur || "").toUpperCase() };
+  if (isFinite(p)) return { price: p, currency: (pos.cur || "").toUpperCase() };
   if (j.status === "error" || j.code) throw new Error(quoteError(j.message));
   const price = await fetchPrice(pos, key);
   return { price, currency: (await symbolCurrency(pos, key)) || (pos.cur || "").toUpperCase() };
@@ -93,8 +103,8 @@ export async function fxToEur(cur, key) {
 export async function fetchPrice(pos, key) {
   if (!key) throw new Error("Ajoute ta clé Twelve Data dans Réglages pour mettre les cours à jour.");
   const q = "symbol=" + encodeURIComponent(pos.symbol) + (pos.mic ? "&mic_code=" + encodeURIComponent(pos.mic) : "") + "&apikey=" + encodeURIComponent(key);
-  const r = await fetch(API + "/price?" + q);
-  const j = await r.json();
+  let j;
+  try { j = await (await fetch(API + "/price?" + q, { cache: "no-store" })).json(); } catch (e) { throw new Error(quoteError(e.message)); }
   const p = parseFloat(j.price);
   if (!isFinite(p)) throw new Error(quoteError(j.message) || "Cours introuvable pour " + pos.symbol + ".");
   return p;

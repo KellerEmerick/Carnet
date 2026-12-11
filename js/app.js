@@ -23,7 +23,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.86";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.87";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -1194,11 +1194,11 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
     const ps = S.positions.filter((p) => p.acc === a.id);
     body += section("Lignes", ps.map((p) => {
       const v = (p.qty || 0) * (p.price || 0), pv = p.pru ? v - p.qty * p.pru : null;
-      return `<button class="row" data-a="position" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${p.qty} × ${p.price ? fmtCur(p.priceN ?? p.price, p.cur) : "cours ?"}${p.symbol ? " · " + esc(p.symbol) : " · cours à la main"}${p.priceDate ? " · " + fmtDate(p.priceDate) : ""}</div>${p.qErr && p.symbol ? `<div class="s warn">${esc(p.qErr)}</div>` : ""}</div>
+      return `<button class="row" data-a="position" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${p.qty} × ${p.price ? fmtCur(p.priceN ?? p.price, p.cur) : "cours ?"}${p.symbol ? " · " + esc(p.symbol) + (p.exch ? " " + esc(p.exch) : "") : " · cours à la main"}${p.priceDate ? " · " + (p.priceDate === todayStr() && p.priceAt ? new Date(p.priceAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : fmtDate(p.priceDate)) : ""}</div>${p.qErr && p.symbol ? `<div class="s warn">${esc(p.qErr)}</div>` : ""}</div>
         <div class="v">${eur0(v)}${pv != null ? `<div class="s ${pv >= 0 ? "pos" : "bad"}">${signedEur(pv, 0)}</div>` : ""}</div>${chev}</button>`;
     }).join("") + `<button class="row" data-a="position" data-acc="${a.id}"><div class="main" style="color:var(--accent)">Ajouter une action ou un fonds</div></button>`
       + (ps.some((p) => p.symbol) ? `<button class="row" data-a="quotesNow" data-id="${a.id}"><div class="main" style="color:var(--accent)">Mettre à jour les cours</div></button>` : ""),
-      { foot: S.priceApi.key ? "Les cours se mettent à jour tout seuls à l’ouverture de l’app, une fois par jour. Une action sans symbole (ex. non cotée) : cours à mettre à la main." : "Pour des cours automatiques, colle ta clé Twelve Data (gratuite) dans Réglages → Cours de bourse." });
+      { foot: S.priceApi.key ? "Les cours se mettent à jour tout seuls quand tu ouvres l’app (au plus toutes les 15 min). Offre gratuite : certaines bourses ont un peu de retard. Une action sans symbole (ex. non cotée) : cours à mettre à la main." : "Pour des cours automatiques, colle ta clé Twelve Data (gratuite) dans Réglages → Cours de bourse." });
   } else if (a.type === "credit") {
     const L = a.loan || {};
     const ls0 = M.loanStatus(L);
@@ -1400,7 +1400,9 @@ async function updateQuote(p) {
   try { q = await fetchQuote(p, S.priceApi.key); delete p.qErr; } catch (e) { p.qErr = e.message; throw e; }
   if (p.priceN == null && p.pru !== "" && p.pru != null && !p.cur) p.pruN = p.pru; // anciennes lignes : PRU saisi dans la devise
   p.priceN = q.price; if (q.currency) p.cur = q.currency;
-  await toEur(p); p.priceDate = todayStr();
+  if (q.curOk) p.curOk = true;
+  if (q.exchange) p.exch = q.exchange;
+  await toEur(p); p.priceDate = todayStr(); p.priceAt = Date.now();
 }
 
 A.position = (d) => {
@@ -1419,8 +1421,10 @@ A.position = (d) => {
     + (isNew ? "" : `<div class="section"><button class="btn danger" data-a="delPosition" data-id="${p.id}">Supprimer la ligne</button></div>`), {
     stack: true, doneLabel: isNew ? "Ajouter" : "OK",
     done: async () => {
+      const sym0 = p.symbol, mic0 = p.mic;
       p.name = sheetVal("pname", sh); p.symbol = sheetVal("symbol", sh).toUpperCase(); p.qty = num(sheetVal("qty", sh));
-      p.mic = sh.dataset.mic || p.mic || ""; p.cur = sheetVal("cur", sh) || "EUR";
+      p.mic = sh.dataset.mic || p.mic || "";
+      if (p.symbol !== sym0 || p.mic !== mic0) { delete p.curOk; delete p.exch; } // autre action : devise et bourse à revérifier p.cur = sheetVal("cur", sh) || "EUR";
       p.pruN = parseAmount(sheetVal("pru", sh)) || "";
       const pr = parseAmount(sheetVal("price", sh));
       if (!isNaN(pr)) { p.priceN = pr; p.priceDate = todayStr(); }
@@ -1671,7 +1675,7 @@ document.addEventListener("input", (e) => {
   if (k === "payKw") S.pay.kw = v;
   if (k === "reminderDay") S.reminderDay = Math.min(28, Math.max(1, +v || 1));
   if (k === "jointBudget") S.joint.budget = num(v);
-  if (k === "priceKey") { S.priceApi.key = v.trim(); S.quotesDay = ""; clearTimeout(ui.qT); ui.qT = setTimeout(autoQuotes, 2500); }
+  if (k === "priceKey") { S.priceApi.key = v.trim(); S.quotesAt = 0; clearTimeout(ui.qT); ui.qT = setTimeout(autoQuotes, 2500); }
   if (k === "primeCotis") S.primeRates.cotis = num(v);
   if (k === "primePas") S.primeRates.pas = num(v);
   Store.save(S);
@@ -2307,9 +2311,9 @@ const hadController = !!(navigator.serviceWorker && navigator.serviceWorker.cont
 /** Cours des actions : mis à jour tout seuls, une fois par jour, à l'ouverture de l'app (sans rien afficher). */
 async function autoQuotes() {
   const ps = (S.positions || []).filter((p) => p.symbol);
-  if (!S.priceApi.key || !ps.length || S.quotesDay === todayStr() || !navigator.onLine || quotesRun) return;
+  if (!S.priceApi.key || !ps.length || Date.now() - (S.quotesAt || 0) < 15 * 60000 || !navigator.onLine || quotesRun) return;
   const r = await refreshQuotes(ps);
-  if (r.ok && !r.err) S.quotesDay = todayStr(); // tout est à jour : plus besoin aujourd'hui (sinon on réessaie à la prochaine ouverture)
+  if (r.ok && !r.err) S.quotesAt = Date.now(); // à jour : prochain essai dans 15 min (sinon à la prochaine ouverture)
   if (r.ok || r.err) commit();
 }
 /** Met à jour les cours, une ligne après l'autre (l'offre gratuite limite à 8 demandes par minute). */
@@ -2333,7 +2337,7 @@ A.quotesNow = async (d) => {
   toast("Mise à jour des cours…");
   if (quotesRun) await quotesRun.catch(() => {});
   const r = await refreshQuotes(ps);
-  if (r.ok && !r.err) S.quotesDay = todayStr();
+  if (r.ok && !r.err) S.quotesAt = Date.now();
   closeAll(); commit(r.err ? (r.ok ? `${r.ok} cours à jour · ${r.err} en erreur` : r.last) : "Cours à jour");
   setTimeout(() => accountSheet(S.accounts.find((a) => a.id === d.id)), 350);
 };
