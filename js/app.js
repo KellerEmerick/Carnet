@@ -10,7 +10,7 @@ import * as M from "./model.js";
 import * as Store from "./store.js";
 import * as Cloud from "./cloud.js";
 import * as JS from "./jointsync.js";
-import { parseApplePay, searchSymbol, fetchQuote, fxToEur } from "./extras.js";
+import { parseApplePay, searchSymbol, fetchQuote, fxToEur, freeListing } from "./extras.js";
 import { icon, CAT_ICONS, CAT_COLORS } from "./icons.js";
 import { isPdf, readPdf } from "./pdf.js";
 
@@ -23,7 +23,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.87";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.88";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -1193,9 +1193,9 @@ function accountSheet(acc = null, newType = "livret", pre = {}) {
   } else if (!isNew && a.type === "invest") {
     const ps = S.positions.filter((p) => p.acc === a.id);
     body += section("Lignes", ps.map((p) => {
-      const v = (p.qty || 0) * (p.price || 0), pv = p.pru ? v - p.qty * p.pru : null;
+      const v = (p.qty || 0) * (p.price || 0), pv = p.pru && p.price ? v - p.qty * p.pru : null;
       return `<button class="row" data-a="position" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${p.qty} × ${p.price ? fmtCur(p.priceN ?? p.price, p.cur) : "cours ?"}${p.symbol ? " · " + esc(p.symbol) + (p.exch ? " " + esc(p.exch) : "") : " · cours à la main"}${p.priceDate ? " · " + (p.priceDate === todayStr() && p.priceAt ? new Date(p.priceAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : fmtDate(p.priceDate)) : ""}</div>${p.qErr && p.symbol ? `<div class="s warn">${esc(p.qErr)}</div>` : ""}</div>
-        <div class="v">${eur0(v)}${pv != null ? `<div class="s ${pv >= 0 ? "pos" : "bad"}">${signedEur(pv, 0)}</div>` : ""}</div>${chev}</button>`;
+        <div class="v">${p.price ? eur0(v) : `<span class="warn">à indiquer</span>`}${pv != null ? `<div class="s ${pv >= 0 ? "pos" : "bad"}">${signedEur(pv, 0)}</div>` : ""}</div>${chev}</button>`;
     }).join("") + `<button class="row" data-a="position" data-acc="${a.id}"><div class="main" style="color:var(--accent)">Ajouter une action ou un fonds</div></button>`
       + (ps.some((p) => p.symbol) ? `<button class="row" data-a="quotesNow" data-id="${a.id}"><div class="main" style="color:var(--accent)">Mettre à jour les cours</div></button>` : ""),
       { foot: S.priceApi.key ? "Les cours se mettent à jour tout seuls quand tu ouvres l’app (au plus toutes les 15 min). Offre gratuite : certaines bourses ont un peu de retard. Une action sans symbole (ex. non cotée) : cours à mettre à la main." : "Pour des cours automatiques, colle ta clé Twelve Data (gratuite) dans Réglages → Cours de bourse." });
@@ -1397,7 +1397,16 @@ async function toEur(p) {
 }
 async function updateQuote(p) {
   let q;
-  try { q = await fetchQuote(p, S.priceApi.key); delete p.qErr; } catch (e) { p.qErr = e.message; throw e; }
+  try { q = await fetchQuote(p, S.priceApi.key); delete p.qErr; }
+  catch (e) {
+    // bourse hors offre gratuite : on cherche la même action sur une bourse gratuite (souvent le NASDAQ / NYSE)
+    const alt = /offre gratuite/.test(e.message) ? await freeListing(p, S.priceApi.key).catch(() => null) : null;
+    if (!alt) { p.qErr = e.message; throw e; }
+    const old = p.cur || "EUR", nc = (alt.currency || old).toUpperCase();
+    if (p.pruN !== "" && p.pruN != null && nc !== old) { try { p.pruN = Math.round((p.pruN * (await rateEur(old))) / (await rateEur(nc)) * 10000) / 10000; } catch {} }
+    Object.assign(p, { symbol: alt.symbol, mic: alt.mic || "", cur: nc }); delete p.curOk; delete p.exch;
+    try { q = await fetchQuote(p, S.priceApi.key); delete p.qErr; } catch (e2) { p.qErr = e2.message; throw e2; }
+  }
   if (p.priceN == null && p.pru !== "" && p.pru != null && !p.cur) p.pruN = p.pru; // anciennes lignes : PRU saisi dans la devise
   p.priceN = q.price; if (q.currency) p.cur = q.currency;
   if (q.curOk) p.curOk = true;
@@ -1446,7 +1455,7 @@ A.position = (d) => {
     tm = setTimeout(async () => {
       try {
         const res = (await searchSymbol(q, S.priceApi.key)).slice(0, 6);
-        sh.querySelector(".symres").innerHTML = res.map((r, i) => `<button class="row" data-a="pickSym" data-i="${i}"><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${esc(r.symbol)} · ${esc(r.exchange)} · ${esc(r.currency)}</div></div></button>`).join("");
+        sh.querySelector(".symres").innerHTML = res.map((r, i) => `<button class="row" data-a="pickSym" data-i="${i}"><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${esc(r.symbol)} · ${esc(r.exchange)} · ${esc(r.currency)}${r.free ? "" : " · pas dans l’offre gratuite"}</div></div></button>`).join("");
         sh._sym = res;
       } catch {}
     }, 400);

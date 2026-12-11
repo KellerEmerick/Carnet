@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.88 | 11 déc. 2026 | Bourse hors offre gratuite : l’app bascule seule sur la même action au NASDAQ/NYSE ; recherche qui propose d’abord les cotations gratuites ; « à indiquer » au lieu de 0 € sans cours. |
 | 0.87 | 11 déc. 2026 | Cours plus frais : dernier prix échangé, mis à jour à chaque ouverture (au plus toutes les 15 min), heure et bourse affichées. |
 | 0.86 | 11 déc. 2026 | Cours de bourse : bouton « Mettre à jour les cours », erreur claire sous chaque ligne, nouvel essai à la prochaine ouverture si ça échoue, change via la BCE. |
 | 0.85 | 11 déc. 2026 | Compte joint partagé : dépenses, entrées, budget et solde identiques sur les deux téléphones (via la copie en ligne chiffrée). |

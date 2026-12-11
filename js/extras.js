@@ -41,10 +41,29 @@ export function quoteError(msg) {
 const API = "https://api.twelvedata.com";
 
 export async function searchSymbol(q, key) {
-  const r = await fetch(API + "/symbol_search?outputsize=12&symbol=" + encodeURIComponent(q) + (key ? "&apikey=" + encodeURIComponent(key) : ""));
+  const r = await fetch(API + "/symbol_search?outputsize=30&show_plan=true&symbol=" + encodeURIComponent(q) + (key ? "&apikey=" + encodeURIComponent(key) : ""));
   const j = await r.json();
   if (!j.data) throw new Error(j.message || "Recherche impossible.");
-  return j.data.map((x) => ({ symbol: x.symbol, name: x.instrument_name, exchange: x.exchange, mic: x.mic_code, currency: x.currency, country: x.country }));
+  const out = j.data.map((x) => ({ symbol: x.symbol, name: x.instrument_name, exchange: x.exchange, mic: x.mic_code, currency: x.currency, country: x.country,
+    free: !x.access || /basic/i.test(x.access.global || x.access.plan || "") }));
+  // d'abord ce que l'offre gratuite donne, et la bourse principale (États-Unis) avant les cotations secondaires
+  const rank = (x) => (x.free ? 0 : 10) + (/united states/i.test(x.country || "") && /NASDAQ|NYSE/i.test(x.exchange || "") ? 0 : 1);
+  return out.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x);
+}
+
+/** Même action, sur une bourse que l'offre gratuite donne (ex. 4NVDA → NVDA sur le NASDAQ). */
+export async function freeListing(pos, key) {
+  const words = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 1 && !/^(INC|CORP|CORPORATION|SA|SE|AG|PLC|LTD|PBC|CO|THE|GROUP|HOLDING|HOLDINGS)$/.test(w));
+  const base = pos.symbol.replace(/^\d+/, "").replace(/\..*$/, "");
+  const tries = [...new Set([base, pos.name].filter(Boolean))];
+  for (const q of tries) {
+    let res = [];
+    try { res = await searchSymbol(q, key); } catch { continue; }
+    const want = words(pos.name);
+    const hit = res.find((x) => x.free && (x.symbol === base || (want.length && want.every((w) => words(x.name).includes(w)))));
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /** Cours + devise de cotation (USD, CAD…). */
