@@ -23,7 +23,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.88";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.89";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -357,9 +357,13 @@ function screenJoint() {
   }
   h += `<div class="stepper"><button class="iconbtn" data-a="jMonth" data-k="-1" aria-label="Mois précédent">${icon("chevl", 18, 2.6)}</button><div class="ttl">${monthLabel(month)}</div>
     <button class="iconbtn" data-a="jMonth" data-k="1" aria-label="Mois suivant" ${month >= todayStr().slice(0, 7) ? "disabled style='opacity:.3'" : ""}>${icon("chev", 18, 2.6)}</button></div>`;
-  const r = j.budget ? j.spent / j.budget : 0;
-  h += `<div class="sum" data-a="jointBudgetEdit" role="button" tabindex="0"><div class="lbl">Reste pour les courses</div><div class="big ${j.left < 0 ? "bad" : ""}">${eur0(j.left)}</div>
-    <div class="per num">${eur0(j.spent)} dépensés sur <b>${eur0(j.budget)}</b> <span style="color:var(--accent);font-weight:600">· modifier</span></div><div style="margin-top:12px">${bar(r, r > 1 ? RED : r > 0.85 ? ORANGE : "#33A46E")}</div></div>`;
+  // le reste = l'argent vraiment sur le joint : versements (+ ce qui restait le mois d'avant) − dépenses
+  const r = j.avail > 0 ? j.spent / j.avail : j.spent > 0 ? 1 : 0;
+  const src = j.carry ? `${eur0(j.inn)} versés + ${eur0(j.carry)} du mois d’avant` : "versés";
+  h += `<div class="sum"><div class="lbl">Reste pour les courses</div><div class="big ${j.left < 0 ? "bad" : ""}">${eur0(j.left)}</div>
+    <div class="per num">${eur0(j.spent)} dépensés sur <b>${eur0(Math.max(j.avail, 0))}</b> ${src}</div>
+    <div style="margin-top:12px">${bar(Math.min(r, 1), r >= 1 ? RED : r > 0.85 ? ORANGE : "#33A46E")}</div>
+    ${j.left <= 0 ? `<div class="per" style="margin-top:8px;color:var(--red);font-weight:600">${j.left < 0 ? "Le joint est à découvert : il faut le remettre à flot." : "Plus d’argent sur le joint : à remettre avant de nouvelles courses."}</div>` : ""}</div>`;
   h += addBtns;
   const outs = j.tx.filter((t) => t.a < 0);
   h += outs.length ? section("Courses du mois", outs.map(jointRow).join("")) : `<div class="empty"><p>Aucune dépense ce mois-ci.</p></div>`;

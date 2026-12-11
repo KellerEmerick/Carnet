@@ -438,7 +438,14 @@ export function jointMonth(state, month = todayStr().slice(0, 7)) {
   const spent = r2(-tx.filter((t) => t.a < 0).reduce((s, t) => s + t.a, 0));
   const bal = accs.length ? r2(accs.reduce((s, a) => s + (balanceAt(state, a) || 0), 0)) : null;
   const b = Number(state.joint.budget) || 0;
-  return { accs, tx, inn, spent, budget: b, left: r2(b - spent), balance: bal, hasAnchor: accs.some((a) => a.anchor) };
+  // l'argent réel du joint : ce qui restait à la fin du mois d'avant + les versements du mois − les dépenses
+  const first = month + "-01", before = addDays(first, -1);
+  const last = todayStr().slice(0, 7) === month ? todayStr() : addDays(shiftMonth(month, 1) + "-01", -1);
+  const at = (a, d) => (a.anchor || (a.auto && Number(a.auto.amount))) ? balanceAt(state, a, d) || 0
+    : r2(state.tx.reduce((s, t) => s + (t.acc === a.id && t.d <= d ? t.a : 0), 0)); // sans solde connu : depuis la première opération
+  const carry = r2(accs.reduce((s, a) => s + at(a, before), 0));
+  const real = r2(accs.reduce((s, a) => s + at(a, last), 0));
+  return { accs, tx, inn, spent, budget: b, carry, avail: r2(carry + inn), left: real, balance: bal, hasAnchor: accs.some((a) => a.anchor) };
 }
 
 // ---------------------------------------------------------------- patrimoine
