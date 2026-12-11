@@ -25,6 +25,17 @@ export function parseApplePay(text, categories) {
   return out;
 }
 
+/** Message Twelve Data → phrase claire. */
+export function quoteError(msg) {
+  const m = String(msg || "");
+  if (/api ?key|apikey|unauthor/i.test(m)) return "Clé Twelve Data refusée : vérifie-la dans Réglages.";
+  if (/credits|limit|too many|minute/i.test(m)) return "Trop de demandes d’un coup (offre gratuite) : réessaie dans une minute.";
+  if (/plan|grow|pro\b|upgrade|venture|enterprise/i.test(m)) return "Cette bourse n’est pas dans l’offre gratuite de Twelve Data : mets le cours à la main.";
+  if (/not found|invalid|symbol|figi/i.test(m)) return "Symbole introuvable chez Twelve Data : vérifie-le.";
+  if (/fetch|network|load failed/i.test(m)) return "Pas de réseau.";
+  return m || "Cours introuvable.";
+}
+
 // ---- Cours de bourse (Twelve Data, offre gratuite : une clé à créer sur leur site) ----
 // Seul le symbole de l'action est envoyé, jamais tes montants ni ton nom.
 const API = "https://api.twelvedata.com";
@@ -40,12 +51,11 @@ export async function searchSymbol(q, key) {
 export async function fetchQuote(pos, key) {
   if (!key) throw new Error("Ajoute ta clé Twelve Data dans Réglages pour mettre les cours à jour.");
   const q = "symbol=" + encodeURIComponent(pos.symbol) + (pos.mic ? "&mic_code=" + encodeURIComponent(pos.mic) : "") + "&apikey=" + encodeURIComponent(key);
-  try {
-    const j = await (await fetch(API + "/quote?" + q)).json();
-    const p = parseFloat(j.close);
-    if (isFinite(p) && j.currency) return { price: p, currency: j.currency.toUpperCase() };
-    if (isFinite(p)) return { price: p, currency: (await symbolCurrency(pos, key)) || (pos.cur || "").toUpperCase() };
-  } catch {}
+  let j;
+  try { j = await (await fetch(API + "/quote?" + q)).json(); } catch (e) { throw new Error(quoteError(e.message)); }
+  const p = parseFloat(j.close);
+  if (isFinite(p)) return { price: p, currency: (j.currency || pos.cur || "").toUpperCase() };
+  if (j.status === "error" || j.code) throw new Error(quoteError(j.message));
   const price = await fetchPrice(pos, key);
   return { price, currency: (await symbolCurrency(pos, key)) || (pos.cur || "").toUpperCase() };
 }
@@ -65,6 +75,11 @@ export async function fxToEur(cur, key) {
   if (cur === "EUR") return 1;
   if (cur === "GBX" || cur === "GBP") { const r = await fxToEur("GBP_", key); return cur === "GBX" ? r / 100 : r; }
   const c = cur.replace("_", "");
+  try {
+    const f = await (await fetch("https://api.frankfurter.app/latest?from=" + encodeURIComponent(c) + "&to=EUR")).json();
+    const fr = f && f.rates && parseFloat(f.rates.EUR);
+    if (isFinite(fr) && fr > 0) return fr;
+  } catch {}
   if (key) {
     try {
       const j = await (await fetch(API + "/exchange_rate?symbol=" + encodeURIComponent(c + "/EUR") + "&apikey=" + encodeURIComponent(key))).json();
@@ -72,10 +87,7 @@ export async function fxToEur(cur, key) {
       if (isFinite(r) && r > 0) return r;
     } catch {}
   }
-  const j = await (await fetch("https://api.frankfurter.app/latest?from=" + encodeURIComponent(c) + "&to=EUR")).json();
-  const r = j && j.rates && parseFloat(j.rates.EUR);
-  if (!isFinite(r) || r <= 0) throw new Error("Taux de change " + c + " → € introuvable.");
-  return r;
+  throw new Error("Taux de change " + c + " → € introuvable.");
 }
 
 export async function fetchPrice(pos, key) {
@@ -84,6 +96,6 @@ export async function fetchPrice(pos, key) {
   const r = await fetch(API + "/price?" + q);
   const j = await r.json();
   const p = parseFloat(j.price);
-  if (!isFinite(p)) throw new Error(j.message || "Cours introuvable pour " + pos.symbol + ".");
+  if (!isFinite(p)) throw new Error(quoteError(j.message) || "Cours introuvable pour " + pos.symbol + ".");
   return p;
 }
