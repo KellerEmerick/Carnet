@@ -1,5 +1,5 @@
 // Fait marcher l'app sans réseau : les fichiers de l'app sont gardés dans le téléphone.
-const V = "carnet-0.90";   // = VERSION de js/app.js
+const V = "carnet-0.91";   // = VERSION de js/app.js
 const OCR = "carnet-ocr-7";   // lecture des tickets (gros fichiers) : gardée d'une version à l'autre, téléchargée au premier ticket
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/app.css", "js/app.js", "js/util.js", "js/defaults.js", "js/parse.js",
   "js/importer.js", "js/model.js", "js/store.js", "js/extras.js", "js/icons.js", "js/cloud.js", "js/jointsync.js", "js/ticket.js", "js/pdf.js", "js/vendor/pdf.min.mjs", "js/vendor/pdf.worker.min.mjs", "icons/carnet2-180.png", "icons/carnet2-192.png", "icons/carnet2-512.png"];
