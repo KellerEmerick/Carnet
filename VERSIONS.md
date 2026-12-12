@@ -4,6 +4,7 @@ Le numéro est affiché en bas du Résumé et dans Réglages.
 
 | Version | Date | Nouveautés |
 |---|---|---|
+| 0.90 | 12 déc. 2026 | Lire un ticket de caisse ou une facture en photo (ou PDF) : montant, magasin, date et catégorie remplis tout seuls ; si le magasin n’est pas trouvé, l’app demande le libellé. Lecture faite dans le téléphone (gratuit, sans serveur). |
 | 0.89 | 11 déc. 2026 | Joint : « Reste pour les courses » = l’argent réel du compte (versements + report − dépenses), plus de budget fixe ; alerte quand il n’y a plus rien. |
 | 0.88 | 11 déc. 2026 | Bourse hors offre gratuite : l’app bascule seule sur la même action au NASDAQ/NYSE ; recherche qui propose d’abord les cotations gratuites ; « à indiquer » au lieu de 0 € sans cours. |
 | 0.87 | 11 déc. 2026 | Cours plus frais : dernier prix échangé, mis à jour à chaque ouverture (au plus toutes les 15 min), heure et bourse affichées. |

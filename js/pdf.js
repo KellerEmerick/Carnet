@@ -6,8 +6,8 @@ import { maskCell } from "./importer.js";
 
 export const isPdf = (buf) => { const b = new Uint8Array(buf.slice(0, 5)); return b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46; };
 
-/** Lit un PDF et renvoie, comme analyse(), un résultat par compte trouvé. */
-export async function readPdf(buf, fileName = "") {
+/** Ouvre un PDF et renvoie, page par page, les morceaux de texte avec leur position. */
+async function pdfPages(buf) {
   // Promise.withResolvers manque sur les iPhone pas à jour (avant iOS 17.4) : pdf.js en a besoin
   if (!Promise.withResolvers) Promise.withResolvers = function () { let resolve, reject; const promise = new this((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
   let pdfjs;
@@ -26,6 +26,14 @@ export async function readPdf(buf, fileName = "") {
     const tc = await page.getTextContent();
     pages.push(tc.items.filter((it) => it.str && it.str.trim()).map((it) => ({ s: it.str, x: it.transform[4], y: it.transform[5], w: it.width, h: Math.abs(it.transform[3]) || 9 })));
   }
+  return pages;
+}
+/** Le texte d'un PDF, ligne par ligne (factures). */
+export async function pdfText(buf) { return (await pdfPages(buf)).map(toLines).flat().map((l) => l.text).join("\n"); }
+
+/** Lit un PDF et renvoie, comme analyse(), un résultat par compte trouvé. */
+export async function readPdf(buf, fileName = "") {
+  const pages = await pdfPages(buf);
   // tableau d'amortissement d'un prêt (Caisse d'Épargne…) : pas un relevé
   const loan = analyseLoanTable(pages);
   if (loan) { const r = []; r.loan = loan; r.diag = `PDF « tableau d’amortissement » : ${loan.rows.length} échéances`; return r; }

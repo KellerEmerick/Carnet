@@ -23,7 +23,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t === "auto") m.setAttribute("content", /dark/.test(m.media) ? "#000000" : "#F2F2F7"); else m.setAttribute("content", dark ? "#000000" : "#F2F2F7"); });
 }
 const appFoot = () => `<div class="appfoot"><img src="icons/carnet2-192.png" alt=""><b>${APP_NAME}</b><span>version ${VERSION} · fait pour ${Object.values(PROFILES).map((p) => esc(p.name)).join(" et ")}</span></div>`;
-export const VERSION = "0.89";   // à augmenter à chaque mise à jour (et dans sw.js)
+export const VERSION = "0.90";   // à augmenter à chaque mise à jour (et dans sw.js)
 const BANKS = ["Caisse d’Épargne", "Crédit Agricole", "LCL", "Revolut", "BNP Paribas", "Société Générale", "La Banque Postale", "Crédit Mutuel", "Boursorama", "Autre"];
 const BLUE = "#0990A1", GREEN = "#289B69", ORANGE = "#DA8A34", RED = "#D34232", INDIGO = "#656AAD";
 let S = null;
@@ -394,7 +394,7 @@ function jointSheet(kind, t = null) {
   const out = t ? t.a < 0 : kind === "out";
   let who = (t && t.who) || S.profile || "emerick", c0 = (t && t.c) || "courses";
   const cats = JOINT_CATS.filter((id) => S.categories.some((c) => c.id === id));
-  const sh = openSheet(t ? (out ? "Dépense du joint" : "Entrée du joint") : out ? "Nouvelle dépense" : "Nouvelle entrée", amountField(t ? String(Math.abs(t.a)).replace(".", ",") : "")
+  const sh = openSheet(t ? (out ? "Dépense du joint" : "Entrée du joint") : out ? "Nouvelle dépense" : "Nouvelle entrée", (!t && out ? scanBlock() : "") + amountField(t ? String(Math.abs(t.a)).replace(".", ",") : "")
     + section("", `<div class="field"><label>${out ? "Quoi" : "Libellé"}</label><input name="jl" value="${esc(t ? t.l : out ? "" : "Versement")}" placeholder="${out ? "Ex. Courses Carrefour" : "Versement"}"></div>
       <div class="field"><label>Date</label><input name="jd" type="date" value="${t ? t.d : todayStr()}"></div>`)
     + section(out ? "Payé par" : "Versé par", `<div class="seg" style="margin:0">${Object.entries(PROFILES).map(([k, p]) => `<button type="button" data-who="${k}" class="${k === who ? "on" : ""}">${esc(p.name)}</button>`).join("")}</div>`)
@@ -414,6 +414,7 @@ function jointSheet(kind, t = null) {
   });
   sh.querySelectorAll("[data-who]").forEach((b) => b.addEventListener("click", () => { who = b.dataset.who; sh.querySelectorAll("[data-who]").forEach((x) => x.classList.toggle("on", x === b)); }));
   sh.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => { c0 = b.dataset.cat; sh.querySelectorAll("[data-cat]").forEach((x) => x.classList.toggle("on", x === b)); }));
+  wireScan(sh, { l: "jl", d: "jd", onCat: (c) => { const b = sh.querySelector(`[data-cat="${c}"]`); if (b) b.click(); } });
 }
 
 /** « Virement de : ANAÏS ALICE MARIE B… » → « Anaïs » : juste le prénom de qui a versé. */
@@ -1017,7 +1018,7 @@ function mainAccId() {
 }
 function expenseSheet() {
   const accs = S.accounts.filter((a) => a.type === "courant" || a.type === "joint");
-  const sh = openSheet("Nouvelle dépense", amountField() + section("", `<div class="field"><label>Libellé</label><input name="l" placeholder="Ex. Boulangerie" autocapitalize="sentences"></div>
+  const sh = openSheet("Nouvelle dépense", scanBlock() + amountField() + section("", `<div class="field"><label>Libellé</label><input name="l" placeholder="Ex. Boulangerie" autocapitalize="sentences"></div>
     <div class="field"><label>Date</label><input name="d" type="date" value="${todayStr()}"></div>
     ${accs.length > 1 ? `<div class="field"><label>Compte</label><select name="acc">${accs.map((a) => `<option value="${a.id}" ${a.id === mainAccId() ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>` : ""}
     <div class="field"><label>Étiquettes</label><input name="tags" placeholder="facultatif" autocapitalize="off"></div>`)
@@ -1032,6 +1033,40 @@ function expenseSheet() {
       commit("Dépense ajoutée");
     },
   });
+  wireScan(sh, { l: "l", d: "d", onCat: (c) => { const b = sh.querySelector(`.cats [data-id="${c}"]`); if (b) b.click(); } });
+}
+
+// ------------------------------------------------------------------ ticket de caisse / facture en photo → montant + magasin
+const scanBlock = () => `<div class="section" style="margin-bottom:12px"><button type="button" class="btn tinted scan">${icon("camera", 20)} <span>Lire un ticket ou une facture</span></button></div>`;
+/** Branche le bouton « Lire un ticket » d'une feuille : remplit le montant, le libellé (ou le demande), la date et la catégorie. */
+function wireScan(sh, { l, d = "", onCat = null }) {
+  const btn = sh.querySelector(".scan"); if (!btn) return;
+  const lbl = btn.querySelector("span");
+  btn.addEventListener("click", async () => {
+    const [f] = await pickFile("image/*,application/pdf"); if (!f) return;
+    btn.disabled = true; lbl.textContent = "Lecture du ticket…";
+    try {
+      const { readTicket } = await import("./ticket.js");
+      const r = await readTicket(f, (p) => { lbl.textContent = `Lecture du ticket… ${Math.round(p * 100)} %`; });
+      const fa = sh.querySelector('[name="a"]'), fl = sh.querySelector(`[name="${l}"]`), fd = d && sh.querySelector(`[name="${d}"]`);
+      if (r.total) fa.value = r.total.toFixed(2).replace(".", ",");
+      if (fd && r.date) fd.value = r.date;
+      if (r.sure) { fl.value = r.merchant; if (onCat && r.cat) onCat(r.cat); }
+      if (!r.total) toast("Je n’ai pas trouvé le montant : tape-le");
+      if (!r.sure) askLabel(fl, r.guess, !!r.total);
+      else if (r.total) toast("Ticket lu : vérifie puis Ajouter");
+    } catch (e) { toast((e && e.message) || "Le ticket n’a pas pu être lu"); }
+    finally { btn.disabled = false; lbl.textContent = "Lire un autre ticket"; }
+  });
+}
+/** Le magasin n'a pas été trouvé sur le ticket : on demande le libellé. */
+function askLabel(field, guess, found) {
+  const sh = openSheet("Quel magasin ?", section("", `<div class="field"><label>Libellé</label><input name="ask" value="${esc(guess || "")}" placeholder="Ex. Boulangerie" autocapitalize="sentences"></div>`,
+    { foot: `${found ? "J’ai trouvé le montant, mais pas" : "Je n’ai pas trouvé"} le nom du magasin sur le ticket.${guess ? " C’est peut-être celui-ci : corrige-le si besoin." : ""}` }), {
+    stack: true, doneLabel: "OK",
+    done: () => { const v = sheetVal("ask", sh); if (!v) { toast("Indique un libellé"); return false; } field.value = v; },
+  });
+  const i = sh.querySelector('[name="ask"]'); setTimeout(() => { i.focus(); i.select(); }, 350);
 }
 
 // ------------------------------------------------------------------ à venir : charges fixes + dépenses prévues, toutes modifiables
@@ -1981,7 +2016,7 @@ function primeBrutSheet() {
 A.sLine = (d) => {
   const m = ui.sMonth || curMonth(), o = sm(m), list = (o[d.k] = o[d.k] || []);
   const x = d.id ? list.find((y) => y.id === d.id) : null;
-  const sh = openSheet(d.k === "inc" ? "Rentrée en plus" : x ? "Dépense du mois" : "Nouvelle dépense", amountField(x ? String(x.a).replace(".", ",") : "")
+  const sh = openSheet(d.k === "inc" ? "Rentrée en plus" : x ? "Dépense du mois" : "Nouvelle dépense", (!x && d.k === "exp" ? scanBlock() : "") + amountField(x ? String(x.a).replace(".", ",") : "")
     + section("", `<div class="field"><label>Pour</label><input name="l" value="${esc(x ? x.l : "")}" placeholder="${d.k === "inc" ? "Ex. Remboursement" : "Ex. Garage"}"></div>`)
     + (!x && d.k === "inc" ? section("", `<label class="row"><div class="main"><div class="t">Tous les mois</div><div class="s">Revient chaque mois à partir de celui-ci</div></div><span class="switch"><input type="checkbox" name="monthly"><i></i></span></label>`) : "")
     + (x ? `<div class="section"><button class="btn danger" data-a="sLineDel" data-k="${d.k}" data-id="${x.id}">Supprimer</button></div>` : ""), {
@@ -1995,6 +2030,7 @@ A.sLine = (d) => {
       commit(x ? "Modifié" : "Ajouté");
     },
   });
+  wireScan(sh, { l: "l" });
 };
 // rentrée de chaque mois : changer le montant, l'arrêter, ou la sauter ce mois-ci
 A.sInc = (d) => {
